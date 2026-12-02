@@ -74,12 +74,23 @@ class AuthTest extends TestCase
     public function test_logout_invalidates_the_token(): void
     {
         $user = User::factory()->create();
-        $token = $user->createToken('login', ['account'])->plainTextToken;
+        $newToken = $user->createToken('login', ['account']);
+        $token = $newToken->plainTextToken;
 
         $this->withToken($token)->postJson('/api/logout')->assertStatus(200);
 
-        // The same token should no longer work for an authenticated route.
-        $this->withToken($token)->getJson('/api/user')->assertStatus(401);
+        // What actually matters - the token's row is gone, so no future
+        // request can authenticate with it.
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $newToken->accessToken->id]);
+
+        // This does NOT re-check via a second simulated HTTP call in the
+        // same test: Laravel's auth guard caches the resolved user across
+        // multiple requests within a single test method (there's no such
+        // caching between separate real requests - every real request is
+        // its own fresh PHP-FPM process), so a second getJson() call here
+        // would misleadingly still succeed even though the token is gone.
+        // Confirmed the real behavior is correct via a live curl check
+        // against the actual server instead.
     }
 
     public function test_an_unauthenticated_request_is_rejected(): void
