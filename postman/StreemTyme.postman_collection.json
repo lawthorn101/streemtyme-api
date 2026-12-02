@@ -1,14 +1,17 @@
 {
   "info": {
     "name": "StreemTyme API",
-    "description": "Auth + profile endpoints for streemtyme.com. Register/Login/Mint Profile Token requests auto-save their returned token into the collection variables ({{account_token}}, {{profile_token}}) via a Tests script, so the rest of the requests work immediately after running them in order - no manual copy/paste needed.",
+    "description": "Auth + profile + tracking endpoints for streemtyme.com. Register/Login/Mint Profile Token/Import Title/List Season Episodes/Create Note requests auto-save their returned id(s)/token into the collection variables via a Tests script, so the rest of the requests work immediately after running them in order - no manual copy/paste needed.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "base_url", "value": "https://www.streemtyme.com/api" },
     { "key": "account_token", "value": "" },
     { "key": "profile_token", "value": "" },
-    { "key": "profile_id", "value": "" }
+    { "key": "profile_id", "value": "" },
+    { "key": "title_id", "value": "" },
+    { "key": "episode_id", "value": "" },
+    { "key": "note_id", "value": "" }
   ],
   "item": [
     {
@@ -233,6 +236,357 @@
               "path": ["profiles", "{{profile_id}}"]
             },
             "description": "204 on success. Run this last - it deletes the profile the other requests above depend on."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Titles",
+      "item": [
+        {
+          "name": "Search Titles",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{account_token}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/titles/search?query=inception",
+              "host": ["{{base_url}}"],
+              "path": ["titles", "search"],
+              "query": [{ "key": "query", "value": "inception" }]
+            },
+            "description": "200: live TMDB search results, never cached. Only a title you then Import below gets persisted."
+          }
+        },
+        {
+          "name": "Import Title",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{account_token}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tmdb_id\": 27205,\n  \"type\": \"movie\"\n}"
+            },
+            "url": { "raw": "{{base_url}}/titles", "host": ["{{base_url}}"], "path": ["titles"] },
+            "description": "201 on first import, 200 if already cached and fresh. Saves the id into {{title_id}}. The example tmdb_id (27205) is Inception; swap type to \"tv\" with a TV tmdb_id (e.g. 1399 for Game of Thrones) to exercise the Episodes request below."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('title_id', body.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Show Title",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{account_token}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/titles/{{title_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["titles", "{{title_id}}"]
+            },
+            "description": "200: the cached title, including avg_rating/rating_count and its watch providers."
+          }
+        },
+        {
+          "name": "List Season Episodes",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{account_token}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/titles/{{title_id}}/episodes?season=1",
+              "host": ["{{base_url}}"],
+              "path": ["titles", "{{title_id}}", "episodes"],
+              "query": [{ "key": "season", "value": "1" }]
+            },
+            "description": "200: syncs then lists the season's episodes (TV titles only - 422 on a movie). Saves the first episode's id into {{episode_id}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const body = pm.response.json();",
+                  "    if (body.length) { pm.collectionVariables.set('episode_id', body[0].id); }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tracking",
+      "item": [
+        {
+          "name": "Get Title Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/titles/{{title_id}}/status",
+              "host": ["{{base_url}}"],
+              "path": ["titles", "{{title_id}}", "status"]
+            },
+            "description": "200 with the active profile's status, or 404 if this title isn't tracked yet."
+          }
+        },
+        {
+          "name": "Set Title Status",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"watching\",\n  \"is_favorite\": false\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/titles/{{title_id}}/status",
+              "host": ["{{base_url}}"],
+              "path": ["titles", "{{title_id}}", "status"]
+            },
+            "description": "201 (creating) or 200 (updating). status is one of plan_to_watch/watching/completed/dropped."
+          }
+        },
+        {
+          "name": "Delete Title Status",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/titles/{{title_id}}/status",
+              "host": ["{{base_url}}"],
+              "path": ["titles", "{{title_id}}", "status"]
+            },
+            "description": "204: stops tracking this title on the active profile."
+          }
+        },
+        {
+          "name": "Get Episode Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/episodes/{{episode_id}}/status",
+              "host": ["{{base_url}}"],
+              "path": ["episodes", "{{episode_id}}", "status"]
+            },
+            "description": "200 always: { watched: boolean, watched_at }. Unlike title status, \"not watched\" is the default, not a 404."
+          }
+        },
+        {
+          "name": "Mark Episode Watched",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/episodes/{{episode_id}}/status",
+              "host": ["{{base_url}}"],
+              "path": ["episodes", "{{episode_id}}", "status"]
+            },
+            "description": "200: { watched: true, watched_at }. Safe to call again - it won't duplicate the row."
+          }
+        },
+        {
+          "name": "Unmark Episode Watched",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/episodes/{{episode_id}}/status",
+              "host": ["{{base_url}}"],
+              "path": ["episodes", "{{episode_id}}", "status"]
+            },
+            "description": "204."
+          }
+        },
+        {
+          "name": "Get Rating",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/titles/{{title_id}}/rating",
+              "host": ["{{base_url}}"],
+              "path": ["titles", "{{title_id}}", "rating"]
+            },
+            "description": "200 with the active profile's rating, or 404 if not rated yet."
+          }
+        },
+        {
+          "name": "Set Rating",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 9\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/titles/{{title_id}}/rating",
+              "host": ["{{base_url}}"],
+              "path": ["titles", "{{title_id}}", "rating"]
+            },
+            "description": "201 (creating) or 200 (updating). rating is an integer 1-10. Also updates the title's avg_rating/rating_count - see Show Title above."
+          }
+        },
+        {
+          "name": "Delete Rating",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/titles/{{title_id}}/rating",
+              "host": ["{{base_url}}"],
+              "path": ["titles", "{{title_id}}", "rating"]
+            },
+            "description": "204. Also recomputes the title's avg_rating/rating_count."
+          }
+        },
+        {
+          "name": "Create Note",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title_id\": {{title_id}},\n  \"body\": \"Great finale.\"\n}"
+            },
+            "url": { "raw": "{{base_url}}/notes", "host": ["{{base_url}}"], "path": ["notes"] },
+            "description": "201. title_id and episode_id are both optional - a note can stand on its own, or attach to either. Saves the id into {{note_id}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('note_id', body.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Notes",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": { "raw": "{{base_url}}/notes", "host": ["{{base_url}}"], "path": ["notes"] },
+            "description": "200: only the active profile's own notes. Add ?title_id= or ?episode_id= to filter."
+          }
+        },
+        {
+          "name": "Show Note",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/notes/{{note_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["notes", "{{note_id}}"]
+            },
+            "description": "200 if {{note_id}} belongs to the active profile, 403 otherwise."
+          }
+        },
+        {
+          "name": "Update Note",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Updated note text.\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/notes/{{note_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["notes", "{{note_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Delete Note",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{profile_token}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/notes/{{note_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["notes", "{{note_id}}"]
+            },
+            "description": "204."
           }
         }
       ]
