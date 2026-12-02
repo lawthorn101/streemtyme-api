@@ -6,7 +6,7 @@ This is a portfolio project: a from-scratch build demonstrating backend API desi
 
 ## Status
 
-Early development. Backend schema and models are in place and verified; the Laravel API layer, the Angular frontend, and the mobile app shell are not yet built.
+Early development. Backend schema, TMDB integration, and auth/profile API endpoints are in place and tested; core tracking endpoints (status, ratings, notes), the Angular frontend, and the mobile app shell are not yet built.
 
 ## Stack
 
@@ -53,6 +53,72 @@ TMDB_IMAGE_BASE_URL=https://image.tmdb.org/t/p
 TMDB_STALE_AFTER_DAYS=7
 ```
 
+## API reference
+
+All endpoints are under `/api`. A Postman collection covering every endpoint below, with example bodies and a pre-request-populated `{{token}}` variable, is at [`postman/StreemTyme.postman_collection.json`](postman/StreemTyme.postman_collection.json) — import it to test against a running instance without hand-building requests.
+
+### Authentication model
+
+Every token is a Sanctum personal access token, sent as `Authorization: Bearer {token}`. There are two kinds, distinguished by **ability**, not by a separate auth system:
+
+- **Account token** (ability: `account`) — issued by register/login. Can manage the account itself: list/create/edit/delete profiles, mint a profile token, log out. Cannot touch profile-scoped data.
+- **Profile token** (abilities: `account`, `profile:{id}`) — issued by `POST /profiles/{profile}/token`. A superset of the account token (still works on every account-level endpoint above), plus it can reach profile-scoped endpoints — currently just `GET /profiles/current`, and where future status/ratings/notes endpoints will live. Which profile is "active" is encoded entirely in the token's `profile:{id}` ability, not in any server-side session — see [`ResolveActiveProfile`](app/Http/Middleware/ResolveActiveProfile.php) for why.
+
+### Endpoints
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| POST | `/register` | none | Create an account, returns an account token |
+| POST | `/login` | none | Returns an account token |
+| POST | `/logout` | account or profile token | Revokes the token used for this request |
+| GET | `/user` | account or profile token | The authenticated user |
+| GET | `/profiles` | account or profile token | List the authenticated user's profiles |
+| POST | `/profiles` | account or profile token | Create a profile |
+| GET | `/profiles/current` | profile token | The profile active on this token |
+| GET | `/profiles/{profile}` | account or profile token | Show a profile (must be yours) |
+| PATCH | `/profiles/{profile}` | account or profile token | Update a profile (must be yours) |
+| DELETE | `/profiles/{profile}` | account or profile token | Delete a profile (must be yours) |
+| POST | `/profiles/{profile}/token` | account or profile token | Mint a token scoped to this profile (must be yours) |
+
+### Example flow
+
+```
+POST /api/register
+{ "name": "Ada Lovelace", "email": "ada@example.com", "password": "password123" }
+
+→ 201
+{ "user": { "id": 1, "name": "Ada Lovelace", "email": "ada@example.com" },
+  "token": "1|abc123..." }
+```
+
+```
+POST /api/profiles
+Authorization: Bearer 1|abc123...
+{ "name": "Ada" }
+
+→ 201
+{ "id": 1, "user_id": 1, "name": "Ada", "avatar_color": null }
+```
+
+```
+POST /api/profiles/1/token
+Authorization: Bearer 1|abc123...
+
+→ 200
+{ "token": "2|def456...",
+  "profile": { "id": 1, "user_id": 1, "name": "Ada", "avatar_color": null } }
+```
+
+```
+GET /api/profiles/current
+Authorization: Bearer 2|def456...
+
+→ 200
+{ "id": 1, "user_id": 1, "name": "Ada", "avatar_color": null }
+```
+
+A validation failure (e.g. duplicate email on register, missing required field) returns `422` with Laravel's standard `{"message": ..., "errors": {"field": ["..."]}}` shape. Accessing another user's profile, or any profile-scoped route with an account-only token, returns `403`. No token at all, or an invalid/revoked one, returns `401`.
+
 ## Testing
 
 **Approach: test-alongside, not strict TDD.** A new Feature test is written for each endpoint as it's built — covering the happy path plus the real failure/security cases (wrong credentials, a user touching another user's data) — rather than writing a failing test first and coding to make it pass. The API's shape is still actively evolving (e.g. the profile-token design changed mid-build), and strict red-green-refactor fights that kind of iteration; test-alongside gets the same payoff — regression safety, documented expected behavior — without rewriting tests every time the design shifts. Once an area of the API stabilizes, stricter TDD is a reasonable approach for extending it further.
@@ -63,7 +129,7 @@ Tests live in `tests/Feature/` (hit real routes via `postJson()`/`getJson()`, as
 php artisan test
 ```
 
-`phpunit.xml` points the test environment at an in-memory SQLite database (`DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`) — this is unrelated to whatever database the app itself runs on locally or in production; it only exists for the duration of a test run and resets every time. It requires the `pdo_sqlite` PHP extension (`php8.4-sqlite3` on this server) even if the app's real database is MySQL.
+**Tests run against a real MySQL database, not SQLite** — deliberately, not just whatever Laravel's skeleton happened to ship with. Laravel's default `phpunit.xml` points tests at an in-memory SQLite database, which is fast and needs no setup, but our schema uses MySQL-specific `enum` columns (`titles.type`, `profile_title_status.status`, `watch_providers.provider_type`). SQLite has no native enum type — Laravel fakes it with a `CHECK` constraint — so a test can pass against SQLite's approximation and still fail against the real database's actual behavior, or the reverse. For a schema with engine-specific features, that's a real correctness gap, not just a style preference, so `phpunit.xml` is configured to use `DB_CONNECTION=mysql` against a dedicated `streemtyme_test` database instead (same `DB_USERNAME`/`DB_PASSWORD` as the real app, pulled from `.env` — only the database name differs). This database needs to exist and be granted to the app's DB user before running tests; it's wiped and re-migrated by Laravel's `RefreshDatabase` trait on every run, so it should never be used for anything but tests.
 
 Current coverage: registration/login/logout (including wrong-password and duplicate-email rejection, and token invalidation on logout), and the full profile-token authorization boundary — a user can't view, edit, or mint a token for another user's profile, an account-only token can't reach profile-scoped routes, and a token minted for one profile never resolves as a different profile even when both belong to the same user.
 
