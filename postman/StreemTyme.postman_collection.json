@@ -5,7 +5,7 @@
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "base_url", "value": "https://www.streemtyme.com/api" },
+    { "key": "base_url", "value": "https://api.streemtyme.com/api" },
     { "key": "account_token", "value": "" },
     { "key": "profile_token", "value": "" },
     { "key": "profile_id", "value": "" },

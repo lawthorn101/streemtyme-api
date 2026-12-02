@@ -21,6 +21,18 @@ Early development. Backend schema, TMDB integration, auth/profile endpoints, and
 
 **Explicitly avoided:** Node.js on the backend (PHP/Laravel fit the existing server and the relational schema better), scraping streaming services directly (ToS risk, app-store risk), and a second metadata/availability vendor (TMDB's own endpoint already covers it).
 
+## Architecture: separate repo, separate origin
+
+This repo is the Laravel API only, served at `api.streemtyme.com`. The Angular frontend is a **separate repo** (`streemtyme-web`, not yet created), deployed independently to its own subdomain, `www.streemtyme.com` - its own Apache vhost, its own Let's Encrypt cert, its own CI/CD pipeline. There's no separate marketing site in front of the product, so there's no third `app.*`-style subdomain - `www` *is* the product, matching how most products are shaped before (if ever) they grow a standalone marketing site that needs to be split off from the app itself.
+
+This is the standard decoupled API+SPA pattern rather than a monorepo, for a few concrete reasons specific to this project:
+
+- **Independent deploys.** A frontend-only fix shouldn't need to touch the API's pipeline, and vice versa - each gets its own release cadence.
+- **The mobile app wraps only the frontend.** Capacitor packages the Angular codebase for iOS/Android; keeping it in its own self-contained repo (no Laravel code alongside it) is what makes that wrapping clean.
+- **Real CORS, not same-origin convenience.** Because the SPA and the API are genuinely different origins, the API will need explicit CORS configuration for `www.streemtyme.com` once the frontend exists - worth doing properly now rather than papering over it with a same-origin proxy trick that wouldn't reflect how a production deployment like this actually works. (Not yet needed: the API currently uses Bearer-token auth only, no cookie-based session auth, so no CORS config has been added yet.)
+
+`api.streemtyme.com`'s vhost + SSL were set up 2026-12-02 - DocumentRoot is `/var/www/public_html/api.streemtyme.com/laravel/public`, matching this server's standard per-site layout. `www.streemtyme.com` currently serves a static placeholder page until the Angular build output is deployed there.
+
 ## Data model
 
 Core tables: `profiles` (multi-profile accounts), `titles` (movies + shows, unified, cached from TMDB), `episodes`, `watch_providers` (per-region streaming availability), `profile_title_status` / `profile_episode_status` (per-profile watch progress and favorites), `ratings` (private per-profile scores, aggregated into a public per-title average), `notes` (private, profile-scoped, optionally attached to a title or a specific episode).
