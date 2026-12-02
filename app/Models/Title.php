@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Title extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'tmdb_id',
+        'type',
+        'name',
+        'overview',
+        'poster_path',
+        'backdrop_path',
+        'release_date',
+        'genres',
+        'status',
+        'number_of_seasons',
+        'number_of_episodes',
+        'runtime',
+        'avg_rating',
+        'rating_count',
+        'tmdb_last_fetched_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'genres' => 'array',
+            'release_date' => 'date',
+            'tmdb_last_fetched_at' => 'datetime',
+            'avg_rating' => 'decimal:2',
+        ];
+    }
+
+    public function episodes(): HasMany
+    {
+        return $this->hasMany(Episode::class);
+    }
+
+    public function watchProviders(): HasMany
+    {
+        return $this->hasMany(WatchProvider::class);
+    }
+
+    public function titleStatuses(): HasMany
+    {
+        return $this->hasMany(TitleStatus::class);
+    }
+
+    public function ratings(): HasMany
+    {
+        return $this->hasMany(Rating::class);
+    }
+
+    public function notes(): HasMany
+    {
+        return $this->hasMany(Note::class);
+    }
+}
