@@ -1,0 +1,33 @@
+name: Deploy — streemtyme.com
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-streemtyme
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Pull latest on server
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: git pull on the server
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.STREEMTYME_DEPLOY_SSH_HOST }}
+          username: ${{ secrets.STREEMTYME_DEPLOY_SSH_USER }}
+          key: ${{ secrets.STREEMTYME_DEPLOY_SSH_KEY }}
+          # Public host key fingerprint for data04.infacore.net — pins host
+          # identity without disabling strict host key checking.
+          fingerprint: "SHA256:eRZvzpXl8K+Ul9we7g3UuBK36B5dy6AwhhN+RshYTc4"
+          # The deploy key's authorized_keys entry on the server forces
+          # "cd .../laravel && git pull origin main" regardless of what's
+          # sent here — this key can't run anything else, even if this
+          # workflow or the secret were ever compromised. The script value
+          # below is only for the Actions log; the server ignores it.
+          script: echo "Requesting deploy (server runs its own forced git pull)..."
