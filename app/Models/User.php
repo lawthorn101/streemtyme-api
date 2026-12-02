@@ -20,6 +20,19 @@ class User extends Authenticatable
     use HasApiTokens, HasFactory, Notifiable;
 
     /**
+     * Mirrors the `theme` column's database default. Eloquent has no idea
+     * about DB-level defaults - without this, a freshly created User's
+     * in-memory `theme` is null until the model is refreshed from the
+     * database, so /register would return `theme: null` instead of
+     * "dark" in the same response that creates the account.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'theme' => 'dark',
+    ];
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
