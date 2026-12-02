@@ -23,7 +23,7 @@ Early development. Backend schema, TMDB integration, auth/profile endpoints, and
 
 ## Architecture: separate repo, separate origin
 
-This repo is the Laravel API only, served at `api.streemtyme.com`. The Angular frontend is a **separate repo** (`streemtyme-web`, not yet created), deployed independently to its own subdomain, `www.streemtyme.com` - its own Apache vhost, its own Let's Encrypt cert, its own CI/CD pipeline. There's no separate marketing site in front of the product, so there's no third `app.*`-style subdomain - `www` *is* the product, matching how most products are shaped before (if ever) they grow a standalone marketing site that needs to be split off from the app itself.
+This repo is the Laravel API only, served at `api.streemtyme.com`. The Angular frontend is a **separate repo**, [`streemtyme-web`](https://github.com/lawthorn101/streemtyme-web), deployed independently to its own subdomain, `www.streemtyme.com` - its own Apache vhost, its own Let's Encrypt cert, its own CI/CD pipeline. There's no separate marketing site in front of the product, so there's no third `app.*`-style subdomain - `www` *is* the product, matching how most products are shaped before (if ever) they grow a standalone marketing site that needs to be split off from the app itself.
 
 This is the standard decoupled API+SPA pattern rather than a monorepo, for a few concrete reasons specific to this project:
 
@@ -220,7 +220,7 @@ Deployment: GitHub Actions, triggered on push to `main`, connects over SSH with 
 **The automatic push-trigger is reliable but slow.** GitHub's push-event delivery for this workflow has consistently landed 1–2.5 minutes after the actual `git push`, not immediately — observed across several deploys, every one of which did eventually fire correctly. This is GitHub-side event-delivery latency, not a misconfiguration: Actions is enabled with no throttling on this repo, and the workflow/key/host setup is otherwise unchanged. Since a `git pull` deploy is idempotent (harmless to run twice), the practice going forward is to not wait and see — immediately after pushing to `main`, trigger the deploy manually instead:
 
 ```
-gh workflow run "Deploy — streemtyme.com" --repo lawthorn101/streemtyme
+gh workflow run "Deploy — streemtyme.com" --repo lawthorn101/streemtyme-api
 ```
 
 The delayed automatic run still shows up a couple of minutes later and is just a harmless no-op by then (nothing new left to pull).
