@@ -23,8 +23,17 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
-        <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
+        <!-- Tests run against a real MySQL database, not SQLite: our schema
+             uses MySQL-specific enum columns (titles.type,
+             profile_title_status.status, watch_providers.provider_type),
+             which SQLite only approximates via a CHECK constraint. A test
+             could pass against SQLite and still fail against production,
+             or vice versa - so we accept the slower setup for correctness.
+             DB_HOST/DB_USERNAME/DB_PASSWORD intentionally aren't overridden
+             here; they fall through from .env (same credentials as the
+             real app), only the database name differs. -->
+        <env name="DB_CONNECTION" value="mysql"/>
+        <env name="DB_DATABASE" value="streemtyme_test"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
