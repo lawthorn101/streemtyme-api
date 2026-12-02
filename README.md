@@ -6,7 +6,7 @@ This is a portfolio project: a from-scratch build demonstrating backend API desi
 
 ## Status
 
-Early development. Backend schema and models are in place and verified; the Laravel API layer, the Angular frontend, and the mobile app shell are not yet built.
+Early development. Backend schema, TMDB integration, and auth/profile API endpoints are in place and tested; core tracking endpoints (status, ratings, notes), the Angular frontend, and the mobile app shell are not yet built.
 
 ## Stack
 
@@ -52,6 +52,72 @@ TMDB_BASE_URL=https://api.themoviedb.org/3
 TMDB_IMAGE_BASE_URL=https://image.tmdb.org/t/p
 TMDB_STALE_AFTER_DAYS=7
 ```
+
+## API reference
+
+All endpoints are under `/api`. A Postman collection covering every endpoint below, with example bodies and a pre-request-populated `{{token}}` variable, is at [`postman/StreemTyme.postman_collection.json`](postman/StreemTyme.postman_collection.json) — import it to test against a running instance without hand-building requests.
+
+### Authentication model
+
+Every token is a Sanctum personal access token, sent as `Authorization: Bearer {token}`. There are two kinds, distinguished by **ability**, not by a separate auth system:
+
+- **Account token** (ability: `account`) — issued by register/login. Can manage the account itself: list/create/edit/delete profiles, mint a profile token, log out. Cannot touch profile-scoped data.
+- **Profile token** (abilities: `account`, `profile:{id}`) — issued by `POST /profiles/{profile}/token`. A superset of the account token (still works on every account-level endpoint above), plus it can reach profile-scoped endpoints — currently just `GET /profiles/current`, and where future status/ratings/notes endpoints will live. Which profile is "active" is encoded entirely in the token's `profile:{id}` ability, not in any server-side session — see [`ResolveActiveProfile`](app/Http/Middleware/ResolveActiveProfile.php) for why.
+
+### Endpoints
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| POST | `/register` | none | Create an account, returns an account token |
+| POST | `/login` | none | Returns an account token |
+| POST | `/logout` | account or profile token | Revokes the token used for this request |
+| GET | `/user` | account or profile token | The authenticated user |
+| GET | `/profiles` | account or profile token | List the authenticated user's profiles |
+| POST | `/profiles` | account or profile token | Create a profile |
+| GET | `/profiles/current` | profile token | The profile active on this token |
+| GET | `/profiles/{profile}` | account or profile token | Show a profile (must be yours) |
+| PATCH | `/profiles/{profile}` | account or profile token | Update a profile (must be yours) |
+| DELETE | `/profiles/{profile}` | account or profile token | Delete a profile (must be yours) |
+| POST | `/profiles/{profile}/token` | account or profile token | Mint a token scoped to this profile (must be yours) |
+
+### Example flow
+
+```
+POST /api/register
+{ "name": "Ada Lovelace", "email": "ada@example.com", "password": "password123" }
+
+→ 201
+{ "user": { "id": 1, "name": "Ada Lovelace", "email": "ada@example.com" },
+  "token": "1|abc123..." }
+```
+
+```
+POST /api/profiles
+Authorization: Bearer 1|abc123...
+{ "name": "Ada" }
+
+→ 201
+{ "id": 1, "user_id": 1, "name": "Ada", "avatar_color": null }
+```
+
+```
+POST /api/profiles/1/token
+Authorization: Bearer 1|abc123...
+
+→ 200
+{ "token": "2|def456...",
+  "profile": { "id": 1, "user_id": 1, "name": "Ada", "avatar_color": null } }
+```
+
+```
+GET /api/profiles/current
+Authorization: Bearer 2|def456...
+
+→ 200
+{ "id": 1, "user_id": 1, "name": "Ada", "avatar_color": null }
+```
+
+A validation failure (e.g. duplicate email on register, missing required field) returns `422` with Laravel's standard `{"message": ..., "errors": {"field": ["..."]}}` shape. Accessing another user's profile, or any profile-scoped route with an account-only token, returns `403`. No token at all, or an invalid/revoked one, returns `401`.
 
 ## Testing
 
