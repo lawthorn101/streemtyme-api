@@ -52,7 +52,11 @@ class TitleSyncService
             'overview' => $details['overview'] ?? null,
             'poster_path' => $details['poster_path'] ?? null,
             'backdrop_path' => $details['backdrop_path'] ?? null,
-            'release_date' => ($isMovie ? $details['release_date'] : $details['first_air_date']) ?: null,
+            // TMDB sometimes omits this key entirely (not just an empty
+            // string) for an unreleased/unannounced title - found by a test
+            // exercising exactly that shape, which crashed with "Undefined
+            // array key" before this used ?? instead of direct access.
+            'release_date' => ($isMovie ? ($details['release_date'] ?? null) : ($details['first_air_date'] ?? null)) ?: null,
             'genres' => collect($details['genres'] ?? [])->pluck('name')->values()->all(),
             'status' => $details['status'] ?? null,
             'number_of_seasons' => $isMovie ? null : ($details['number_of_seasons'] ?? null),
@@ -84,7 +88,10 @@ class TitleSyncService
                     'tmdb_episode_id' => $episode['id'] ?? null,
                     'name' => $episode['name'] ?? null,
                     'overview' => $episode['overview'] ?? null,
-                    'air_date' => $episode['air_date'] ?: null,
+                    // Same missing-key gap as release_date above - an
+                    // unaired episode can omit air_date entirely, not just
+                    // send it as an empty string.
+                    'air_date' => ($episode['air_date'] ?? null) ?: null,
                     'still_path' => $episode['still_path'] ?? null,
                     'runtime' => $episode['runtime'] ?? null,
                 ]
