@@ -15,6 +15,12 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'profile' => \App\Http\Middleware\ResolveActiveProfile::class,
+            // Sanctum's ability-checking middleware isn't auto-registered
+            // under Laravel 11+'s bootstrap/app.php middleware system (that
+            // only happened under the old Kernel-based setup), so it has to
+            // be aliased explicitly here, the same as our own 'profile' alias.
+            'ability' => \Laravel\Sanctum\Http\Middleware\CheckForAnyAbility::class,
+            'abilities' => \Laravel\Sanctum\Http\Middleware\CheckAbilities::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
