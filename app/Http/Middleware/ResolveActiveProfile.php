@@ -25,7 +25,9 @@ class ResolveActiveProfile
             abort(403, 'This token has no active profile selected. Call POST /api/profiles/{profile}/token first.');
         }
 
-        $profileId = (int) str($profileAbility)->after('profile:');
+        // str()->after() returns a Stringable object, not a plain string -
+        // (int) can't cast that directly, so pull the string out first.
+        $profileId = (int) str($profileAbility)->after('profile:')->toString();
         $profile = Profile::query()->find($profileId);
 
         // Defense in depth: the token could only ever have been minted for a
