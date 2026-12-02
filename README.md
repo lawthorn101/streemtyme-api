@@ -6,7 +6,7 @@ This is a portfolio project: a from-scratch build demonstrating backend API desi
 
 ## Status
 
-Early development. Backend schema, TMDB integration, and auth/profile API endpoints are in place and tested; core tracking endpoints (status, ratings, notes), the Angular frontend, and the mobile app shell are not yet built.
+Early development. Backend schema, TMDB integration, auth/profile endpoints, and the core tracking API (watch status, episode progress, ratings, notes) are in place and tested; the Angular frontend and the mobile app shell are not yet built.
 
 ## Stack
 
@@ -79,6 +79,35 @@ Every token is a Sanctum personal access token, sent as `Authorization: Bearer {
 | PATCH | `/profiles/{profile}` | account or profile token | Update a profile (must be yours) |
 | DELETE | `/profiles/{profile}` | account or profile token | Delete a profile (must be yours) |
 | POST | `/profiles/{profile}/token` | account or profile token | Mint a token scoped to this profile (must be yours) |
+| GET | `/titles/search` | account or profile token | Live search against TMDB (never cached) |
+| POST | `/titles` | account or profile token | Import/refresh a title from TMDB by `tmdb_id`+`type` |
+| GET | `/titles/{title}` | account or profile token | Show a cached title |
+| GET | `/titles/{title}/episodes` | account or profile token | Sync + list one season's episodes (`?season=`, TV only) |
+| GET | `/titles/{title}/status` | profile token | The active profile's watch status for a title |
+| PUT | `/titles/{title}/status` | profile token | Set (creating if needed) the active profile's watch status |
+| DELETE | `/titles/{title}/status` | profile token | Stop tracking a title on the active profile |
+| GET | `/episodes/{episode}/status` | profile token | Whether the active profile has watched this episode |
+| PUT | `/episodes/{episode}/status` | profile token | Mark an episode watched |
+| DELETE | `/episodes/{episode}/status` | profile token | Mark an episode unwatched |
+| GET | `/titles/{title}/rating` | profile token | The active profile's rating for a title |
+| PUT | `/titles/{title}/rating` | profile token | Set (creating if needed) the active profile's rating (1-10) |
+| DELETE | `/titles/{title}/rating` | profile token | Remove the active profile's rating |
+| GET | `/notes` | profile token | List the active profile's notes (`?title_id=`/`?episode_id=` filter) |
+| POST | `/notes` | profile token | Create a note, optionally attached to a title and/or episode |
+| GET | `/notes/{note}` | profile token | Show a note (must belong to the active profile) |
+| PATCH | `/notes/{note}` | profile token | Edit a note's body (must belong to the active profile) |
+| DELETE | `/notes/{note}` | profile token | Delete a note (must belong to the active profile) |
+
+### Tracking endpoints: design notes
+
+Catalog browsing (`search`, `store`/import, `show`, `episodes`) only needs an **account token** - a title and its episodes are shared data, not owned by any one profile, so there's no reason to require an active profile just to look something up or import it. Everything else in this group is profile-scoped and requires a **profile token**, same as `/profiles/current`.
+
+A few deliberate shape choices worth calling out:
+
+- **Title status and rating are singleton resources set via `PUT`, not `POST`+`PATCH`.** There's exactly one status and one rating per profile per title, so "create if missing, otherwise update" is naturally one idempotent `PUT`, not two different request shapes depending on whether the row already exists yet. The response status (`200` vs `201`) tells you which happened, but the client doesn't need to know or care in advance.
+- **`GET /titles/{title}/status` 404s if the title isn't tracked yet; `GET /episodes/{episode}/status` never does.** These look similar but aren't: a title's watch status is one of four real states (`plan_to_watch`/`watching`/`completed`/`dropped`), and "not tracked at all" is genuinely a fifth, different thing - worth a 404, not a fake default. An episode only ever has two states, watched or not, and "not watched yet" *is* the default - so that endpoint always returns `200` with `{"watched": false}` rather than making the client treat a 404 as a boolean.
+- **`titles.avg_rating`/`rating_count` are a denormalized cache, not the source of truth.** They're recomputed from the `ratings` table after every rating write or delete (see `Title::recomputeRatingAggregate()`), so a title list view can sort/filter by rating without aggregating `ratings` on every request. If this table is ever rebuilt from scratch, re-running that aggregation for every title would reconstruct these two columns from nothing else.
+- **Notes are the one tracking resource addressed by its own id** (`/notes/{note}`) rather than nested under a title/episode, since a note can exist on its own, attached to a title, or attached to a specific episode. That's also why it's the one tracking controller with an explicit ownership check, mirroring `ProfileController::authorizeOwnership()` - every other tracking endpoint scopes its query by the active profile's id directly, so there's no id to check ownership of in the first place.
 
 ### Example flow
 
@@ -117,6 +146,43 @@ Authorization: Bearer 2|def456...
 { "id": 1, "user_id": 1, "name": "Ada", "avatar_color": null }
 ```
 
+Continuing with that same profile token, importing a title and tracking it:
+
+```
+POST /api/titles
+Authorization: Bearer 2|def456...
+{ "tmdb_id": 27205, "type": "movie" }
+
+→ 201 (200 if already cached)
+{ "id": 1, "tmdb_id": 27205, "type": "movie", "name": "Inception", ..., "avg_rating": null, "rating_count": 0 }
+```
+
+```
+PUT /api/titles/1/status
+Authorization: Bearer 2|def456...
+{ "status": "watching" }
+
+→ 201 (200 if already tracked)
+{ "id": 1, "profile_id": 1, "title_id": 1, "status": "watching", "is_favorite": false }
+```
+
+```
+PUT /api/titles/1/rating
+Authorization: Bearer 2|def456...
+{ "rating": 9 }
+
+→ 201 (200 if already rated)
+{ "id": 1, "profile_id": 1, "title_id": 1, "rating": 9 }
+```
+
+```
+GET /api/titles/1
+Authorization: Bearer 2|def456...
+
+→ 200
+{ "id": 1, ..., "avg_rating": "9.00", "rating_count": 1 }
+```
+
 A validation failure (e.g. duplicate email on register, missing required field) returns `422` with Laravel's standard `{"message": ..., "errors": {"field": ["..."]}}` shape. Accessing another user's profile, or any profile-scoped route with an account-only token, returns `403`. No token at all, or an invalid/revoked one, returns `401`.
 
 ## Testing
@@ -131,13 +197,21 @@ php artisan test
 
 **Tests run against a real MySQL database, not SQLite** — deliberately, not just whatever Laravel's skeleton happened to ship with. Laravel's default `phpunit.xml` points tests at an in-memory SQLite database, which is fast and needs no setup, but our schema uses MySQL-specific `enum` columns (`titles.type`, `profile_title_status.status`, `watch_providers.provider_type`). SQLite has no native enum type — Laravel fakes it with a `CHECK` constraint — so a test can pass against SQLite's approximation and still fail against the real database's actual behavior, or the reverse. For a schema with engine-specific features, that's a real correctness gap, not just a style preference, so `phpunit.xml` is configured to use `DB_CONNECTION=mysql` against a dedicated `streemtyme_test` database instead (same `DB_USERNAME`/`DB_PASSWORD` as the real app, pulled from `.env` — only the database name differs). This database needs to exist and be granted to the app's DB user before running tests; it's wiped and re-migrated by Laravel's `RefreshDatabase` trait on every run, so it should never be used for anything but tests.
 
-Current coverage: registration/login/logout (including wrong-password and duplicate-email rejection, and token invalidation on logout), and the full profile-token authorization boundary — a user can't view, edit, or mint a token for another user's profile, an account-only token can't reach profile-scoped routes, and a token minted for one profile never resolves as a different profile even when both belong to the same user.
+Current coverage: registration/login/logout (including wrong-password and duplicate-email rejection, and token invalidation on logout); the full profile-token authorization boundary — a user can't view, edit, or mint a token for another user's profile, an account-only token can't reach profile-scoped routes, and a token minted for one profile never resolves as a different profile even when both belong to the same user; and the tracking endpoints — title status/rating as singleton upserts (create vs. update both verified), the 404-vs-default-boolean distinction between title status and episode status, the rating aggregate recomputing correctly across multiple profiles and back to null when the last rating is removed, note ownership enforcement, and TMDB's live search/import/episode-sync calls mocked via `Http::fake()` so the suite never makes a real external request.
 
 ## Infrastructure & CI/CD
 
 Hosted on a shared Linux box (Apache + PHP-FPM + MySQL). Secrets (DB credentials, TMDB API keys) are kept out of version control entirely — provided to the app via environment configuration, never committed.
 
 Deployment: GitHub Actions, triggered on push to `main`, connects over SSH with a dedicated **read-only** deploy key scoped to this repository only, and runs a `git pull` on the server. No self-hosted runner, no webhook listener exposed on the server — the only thing that reaches the box is an outbound-initiated, key-scoped `git pull`.
+
+**The automatic push-trigger is reliable but slow.** GitHub's push-event delivery for this workflow has consistently landed 1–2.5 minutes after the actual `git push`, not immediately — observed across several deploys, every one of which did eventually fire correctly. This is GitHub-side event-delivery latency, not a misconfiguration: Actions is enabled with no throttling on this repo, and the workflow/key/host setup is otherwise unchanged. Since a `git pull` deploy is idempotent (harmless to run twice), the practice going forward is to not wait and see — immediately after pushing to `main`, trigger the deploy manually instead:
+
+```
+gh workflow run "Deploy — streemtyme.com" --repo lawthorn101/streemtyme
+```
+
+The delayed automatic run still shows up a couple of minutes later and is just a harmless no-op by then (nothing new left to pull).
 
 ## License
 
