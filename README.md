@@ -53,6 +53,20 @@ TMDB_IMAGE_BASE_URL=https://image.tmdb.org/t/p
 TMDB_STALE_AFTER_DAYS=7
 ```
 
+## Testing
+
+**Approach: test-alongside, not strict TDD.** A new Feature test is written for each endpoint as it's built — covering the happy path plus the real failure/security cases (wrong credentials, a user touching another user's data) — rather than writing a failing test first and coding to make it pass. The API's shape is still actively evolving (e.g. the profile-token design changed mid-build), and strict red-green-refactor fights that kind of iteration; test-alongside gets the same payoff — regression safety, documented expected behavior — without rewriting tests every time the design shifts. Once an area of the API stabilizes, stricter TDD is a reasonable approach for extending it further.
+
+Tests live in `tests/Feature/` (hit real routes via `postJson()`/`getJson()`, assert status codes and response shape) and `tests/Unit/`, using Laravel's stock PHPUnit setup — no extra tooling required. Run them with:
+
+```
+php artisan test
+```
+
+`phpunit.xml` points the test environment at an in-memory SQLite database (`DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`) — this is unrelated to whatever database the app itself runs on locally or in production; it only exists for the duration of a test run and resets every time. It requires the `pdo_sqlite` PHP extension (`php8.4-sqlite3` on this server) even if the app's real database is MySQL.
+
+Current coverage: registration/login/logout (including wrong-password and duplicate-email rejection, and token invalidation on logout), and the full profile-token authorization boundary — a user can't view, edit, or mint a token for another user's profile, an account-only token can't reach profile-scoped routes, and a token minted for one profile never resolves as a different profile even when both belong to the same user.
+
 ## Infrastructure & CI/CD
 
 Hosted on a shared Linux box (Apache + PHP-FPM + MySQL). Secrets (DB credentials, TMDB API keys) are kept out of version control entirely — provided to the app via environment configuration, never committed.
