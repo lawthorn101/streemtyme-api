@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Services\Tmdb;
+
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+class TmdbClient
+{
+    protected function request(): PendingRequest
+    {
+        return Http::baseUrl(config('services.tmdb.base_url'))
+            ->withToken(config('services.tmdb.read_access_token'))
+            ->acceptJson();
+    }
+
+    protected function get(string $path, array $query = []): array
+    {
+        $response = $this->request()->get($path, $query);
+
+        if ($response->failed()) {
+            throw new RuntimeException(
+                "TMDB request to [{$path}] failed with status {$response->status()}: {$response->body()}"
+            );
+        }
+
+        return $response->json();
+    }
+
+    /**
+     * Search movies and TV shows by free-text query. Live lookup, not cached.
+     */
+    public function searchMulti(string $query, int $page = 1): array
+    {
+        $results = $this->get('search/multi', ['query' => $query, 'page' => $page]);
+
+        $results['results'] = array_values(array_filter(
+            $results['results'] ?? [],
+            fn (array $result) => in_array($result['media_type'] ?? null, ['movie', 'tv'], true)
+        ));
+
+        return $results;
+    }
+
+    public function movieDetails(int $tmdbId): array
+    {
+        return $this->get("movie/{$tmdbId}");
+    }
+
+    public function tvDetails(int $tmdbId): array
+    {
+        return $this->get("tv/{$tmdbId}");
+    }
+
+    public function tvSeason(int $tmdbId, int $seasonNumber): array
+    {
+        return $this->get("tv/{$tmdbId}/season/{$seasonNumber}");
+    }
+
+    public function watchProviders(string $type, int $tmdbId): array
+    {
+        return $this->get("{$type}/{$tmdbId}/watch/providers");
+    }
+}
