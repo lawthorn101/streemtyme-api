@@ -23,7 +23,7 @@ Early development. Backend schema, TMDB integration, auth/profile endpoints, and
 
 ## Architecture: separate repo, separate origin
 
-This repo is the Laravel API only, served at `api.streemtyme.com`. The Angular frontend is a **separate repo** (`streemtyme-web`, not yet created), deployed independently to its own subdomain, `www.streemtyme.com` - its own Apache vhost, its own Let's Encrypt cert, its own CI/CD pipeline. There's no separate marketing site in front of the product, so there's no third `app.*`-style subdomain - `www` *is* the product, matching how most products are shaped before (if ever) they grow a standalone marketing site that needs to be split off from the app itself.
+This repo is the Laravel API only, served at `api.streemtyme.com`. The Angular frontend is a **separate repo**, [`streemtyme-web`](https://github.com/lawthorn101/streemtyme-web), deployed independently to its own subdomain, `www.streemtyme.com` - its own Apache vhost, its own Let's Encrypt cert, its own CI/CD pipeline. There's no separate marketing site in front of the product, so there's no third `app.*`-style subdomain - `www` *is* the product, matching how most products are shaped before (if ever) they grow a standalone marketing site that needs to be split off from the app itself.
 
 This is the standard decoupled API+SPA pattern rather than a monorepo, for a few concrete reasons specific to this project:
 
