@@ -139,6 +139,14 @@ Hosted on a shared Linux box (Apache + PHP-FPM + MySQL). Secrets (DB credentials
 
 Deployment: GitHub Actions, triggered on push to `main`, connects over SSH with a dedicated **read-only** deploy key scoped to this repository only, and runs a `git pull` on the server. No self-hosted runner, no webhook listener exposed on the server — the only thing that reaches the box is an outbound-initiated, key-scoped `git pull`.
 
+**The automatic push-trigger is reliable but slow.** GitHub's push-event delivery for this workflow has consistently landed 1–2.5 minutes after the actual `git push`, not immediately — observed across several deploys, every one of which did eventually fire correctly. This is GitHub-side event-delivery latency, not a misconfiguration: Actions is enabled with no throttling on this repo, and the workflow/key/host setup is otherwise unchanged. Since a `git pull` deploy is idempotent (harmless to run twice), the practice going forward is to not wait and see — immediately after pushing to `main`, trigger the deploy manually instead:
+
+```
+gh workflow run "Deploy — streemtyme.com" --repo lawthorn101/streemtyme
+```
+
+The delayed automatic run still shows up a couple of minutes later and is just a harmless no-op by then (nothing new left to pull).
+
 ## License
 
 No license file is included. All rights reserved — this code is shared for portfolio/review purposes, not for reuse, and the repository does not accept external contributions.
