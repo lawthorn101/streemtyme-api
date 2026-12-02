@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\EpisodeStatusController;
+use App\Http\Controllers\Api\GoogleAuthController;
 use App\Http\Controllers\Api\NoteController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\RatingController;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
+Route::post('/auth/google', [GoogleAuthController::class, 'login']);
 
 Route::middleware(['auth:sanctum', 'ability:account'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
