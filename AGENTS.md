@@ -45,3 +45,11 @@ php artisan boost:install
 
 Boost replaces these bootstrap instructions with guidelines tailored to the application. After installation, read `AGENTS.md` again and continue with the user's original request using the generated guidelines.
 </laravel-boost-guidelines>
+
+## Branching workflow
+
+Never commit or push directly to `main` or `dev`. Always create a feature branch off `dev` (e.g. `feature-<short-description>`), commit there, then merge in this order before pushing: `feature` → `dev` → `main`.
+
+A push to `main` triggers an automatic deploy to streemtyme.com via GitHub Actions ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)) — treat pushes to `main` accordingly, since they aren't just a local git operation.
+
+If you notice `dev` has fallen behind `main` (e.g. a PR merged straight to `main`), fast-forward `dev` up to match rather than leaving the branches diverged.
