@@ -62,6 +62,14 @@ class ProfileTest extends TestCase
             ->assertStatus(200)
             ->json();
 
+        // Laravel's auth guard caches the resolved user/token across
+        // multiple simulated requests within one test method - without
+        // this, the second call below would incorrectly still resolve as
+        // the first (account-only) token. Real traffic never hits this,
+        // since every real request is its own fresh PHP-FPM process (see
+        // the same note in AuthTest::test_logout_invalidates_the_token()).
+        $this->app['auth']->forgetGuards();
+
         $this->withToken($mint['token'])
             ->getJson('/api/profiles/current')
             ->assertStatus(200)
@@ -88,6 +96,8 @@ class ProfileTest extends TestCase
         $tokenForA = $this->withToken($this->accountToken($user))
             ->postJson("/api/profiles/{$profileA->id}/token")
             ->json('token');
+
+        $this->app['auth']->forgetGuards();
 
         // Even though both profiles belong to the same user, a token minted
         // for profile A should never resolve as profile B.
