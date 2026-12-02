@@ -21,6 +21,18 @@ Early development. Backend schema, TMDB integration, auth/profile endpoints, and
 
 **Explicitly avoided:** Node.js on the backend (PHP/Laravel fit the existing server and the relational schema better), scraping streaming services directly (ToS risk, app-store risk), and a second metadata/availability vendor (TMDB's own endpoint already covers it).
 
+## Architecture: separate repo, separate origin
+
+This repo is the Laravel API only, served at `www.streemtyme.com` (`/api`). The Angular frontend is a **separate repo** (`streemtyme-web`, not yet created), deployed independently to its own subdomain, `app.streemtyme.com` - its own Apache vhost, its own Let's Encrypt cert, its own CI/CD pipeline.
+
+This is the standard decoupled API+SPA pattern rather than a monorepo, for a few concrete reasons specific to this project:
+
+- **Independent deploys.** A frontend-only fix shouldn't need to touch the API's pipeline, and vice versa - each gets its own release cadence.
+- **The mobile app wraps only the frontend.** Capacitor packages the Angular codebase for iOS/Android; keeping it in its own self-contained repo (no Laravel code alongside it) is what makes that wrapping clean.
+- **Real CORS, not same-origin convenience.** Because the SPA and the API are genuinely different origins, the API needs explicit CORS configuration for `app.streemtyme.com` - worth doing properly now rather than papering over it with a same-origin proxy trick that wouldn't reflect how a production deployment like this actually works.
+
+`app.streemtyme.com`'s vhost + SSL were set up 2026-12-02, ahead of the frontend repo itself existing - DocumentRoot is `/var/www/public_html/app.streemtyme.com/html`, matching this server's standard per-site layout, currently serving a placeholder page until the Angular build output is deployed there.
+
 ## Data model
 
 Core tables: `profiles` (multi-profile accounts), `titles` (movies + shows, unified, cached from TMDB), `episodes`, `watch_providers` (per-region streaming availability), `profile_title_status` / `profile_episode_status` (per-profile watch progress and favorites), `ratings` (private per-profile scores, aggregated into a public per-title average), `notes` (private, profile-scoped, optionally attached to a title or a specific episode).
