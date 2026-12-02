@@ -55,3 +55,5 @@ A push to `main` triggers an automatic deploy to streemtyme.com via GitHub Actio
 If you notice `dev` has fallen behind `main` (e.g. a PR merged straight to `main`), fast-forward `dev` up to match rather than leaving the branches diverged.
 
 Keep feature branches around after merging into `dev` — don't delete them for now. We're still pre-MVP and want them visible on GitHub; branch cleanup is a deliberate pass to do once the MVP is reached, not an automatic step after every merge.
+
+**Planned, once MVP is reached:** switch `dev` → `main` merges to required pull requests (branch protection requiring review/approval), instead of the direct local merges used during this pre-MVP phase. Flag this to the user when nearing MVP rather than assuming it's still fine to merge to `main` directly.
