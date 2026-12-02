@@ -62,4 +62,20 @@ class Title extends Model
     {
         return $this->hasMany(Note::class);
     }
+
+    /**
+     * Recompute avg_rating/rating_count from the ratings table. Called after
+     * any rating is created, updated, or deleted - these columns are a
+     * denormalized cache for fast reads (e.g. a title list view), not the
+     * source of truth, which is always the ratings table itself.
+     */
+    public function recomputeRatingAggregate(): void
+    {
+        $aggregate = $this->ratings()->selectRaw('avg(rating) as avg_rating, count(*) as rating_count')->first();
+
+        $this->update([
+            'avg_rating' => $aggregate->avg_rating,
+            'rating_count' => $aggregate->rating_count ?? 0,
+        ]);
+    }
 }
