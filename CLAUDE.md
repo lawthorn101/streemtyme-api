@@ -53,3 +53,5 @@ Never commit or push directly to `main` or `dev`. Always create a feature branch
 A push to `main` triggers an automatic deploy to streemtyme.com via GitHub Actions ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)) — treat pushes to `main` accordingly, since they aren't just a local git operation.
 
 If you notice `dev` has fallen behind `main` (e.g. a PR merged straight to `main`), fast-forward `dev` up to match rather than leaving the branches diverged.
+
+Keep feature branches around after merging into `dev` — don't delete them for now. We're still pre-MVP and want them visible on GitHub; branch cleanup is a deliberate pass to do once the MVP is reached, not an automatic step after every merge.
