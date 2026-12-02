@@ -27,6 +27,32 @@ Core tables: `profiles` (multi-profile accounts), `titles` (movies + shows, unif
 
 Design note: deleting a user cascades through their profiles and all profile-owned data (statuses, ratings, notes) — but never touches `titles`/`episodes`, since that's shared catalog data, not user-owned.
 
+## TMDB integration
+
+All catalog data (titles, episodes, streaming availability) is cached from [TMDB](https://www.themoviedb.org/documentation/api) rather than hit live on every request.
+
+- `app/Services/Tmdb/TmdbClient.php` — a thin HTTP wrapper over TMDB's v3 REST API (Bearer-authenticated with a read access token). No caching logic here; it's purely raw API access, kept separate so the sync logic below can be tested independently of the HTTP layer.
+- `app/Services/Tmdb/TitleSyncService.php` — the caching logic:
+  - **Titles** are fetched once and reused until stale (`services.tmdb.stale_after_days`, default 7 days), then re-fetched and upserted — not re-fetched on every page view.
+  - **Episodes** are synced per season, upserted on `(title_id, season_number, episode_number)`.
+  - **Watch providers** are fully replaced on every sync (delete, then re-insert) across *every* region TMDB returns, not just one hardcoded region — this table is pure cache data, so replace-in-place is simpler and safer than diffing a list that can gain or lose entries at any time.
+  - **Search is never cached** — a user's search box hits TMDB live every time; only a title the user actually adds gets persisted, so the cache doesn't balloon with one-off lookups.
+- `php artisan tmdb:import {tmdb_id} {type}` — manual test harness that pulls one real title (and, for TV, its first season + watch providers) end to end; useful for verifying the integration without going through the API layer.
+
+Required `.env` variables:
+
+```
+TMDB_READ_ACCESS_TOKEN=   # TMDB's v4 read access token (Bearer auth)
+```
+
+Optional, with sensible defaults (`config/services.php`):
+
+```
+TMDB_BASE_URL=https://api.themoviedb.org/3
+TMDB_IMAGE_BASE_URL=https://image.tmdb.org/t/p
+TMDB_STALE_AFTER_DAYS=7
+```
+
 ## Infrastructure & CI/CD
 
 Hosted on a shared Linux box (Apache + PHP-FPM + MySQL). Secrets (DB credentials, TMDB API keys) are kept out of version control entirely — provided to the app via environment configuration, never committed.
