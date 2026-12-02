@@ -34,12 +34,23 @@ class TitleStatusController extends Controller
             'is_favorite' => ['sometimes', 'boolean'],
         ]);
 
-        $status = TitleStatus::query()->updateOrCreate(
-            ['profile_id' => $this->activeProfile($request)->id, 'title_id' => $title->id],
-            $data
+        $status = TitleStatus::query()->firstOrNew(
+            ['profile_id' => $this->activeProfile($request)->id, 'title_id' => $title->id]
         );
+        $wasRecentlyCreated = ! $status->exists;
 
-        return response()->json($status, $status->wasRecentlyCreated ? 201 : 200);
+        // On a brand-new row, is_favorite falls back to its column default
+        // (false) explicitly, rather than relying on the database to apply
+        // it: fill() + save() only sends the columns actually set on the
+        // model, and an unset attribute reads back as null in the response
+        // until the model is reloaded from the database.
+        if ($wasRecentlyCreated && ! array_key_exists('is_favorite', $data)) {
+            $data['is_favorite'] = false;
+        }
+
+        $status->fill($data)->save();
+
+        return response()->json($status, $wasRecentlyCreated ? 201 : 200);
     }
 
     public function destroy(Request $request, Title $title)

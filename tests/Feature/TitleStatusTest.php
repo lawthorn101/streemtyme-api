@@ -76,6 +76,13 @@ class TitleStatusTest extends TestCase
             ->putJson("/api/titles/{$title->id}/status", ['status' => 'completed'])
             ->assertStatus(201);
 
+        // Laravel's auth guard caches the resolved user/token across
+        // multiple simulated requests within one test method - without
+        // this, the next call would still resolve as profile A's token
+        // instead of B's. Real traffic never hits this (see the same note
+        // in ProfileTest::test_a_profile_token_cannot_be_reused...).
+        $this->app['auth']->forgetGuards();
+
         // Profile B has never touched this title - must not see A's status.
         $this->withToken($this->profileToken($profileB))
             ->getJson("/api/titles/{$title->id}/status")

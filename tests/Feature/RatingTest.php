@@ -36,6 +36,11 @@ class RatingTest extends TestCase
             ->putJson("/api/titles/{$title->id}/rating", ['rating' => 10])
             ->assertStatus(201);
 
+        // See the same note in TitleStatusTest - the auth guard caches the
+        // resolved token across requests within one test method, which
+        // would otherwise make this next call still act as profile A.
+        $this->app['auth']->forgetGuards();
+
         $this->withToken($this->profileToken($profileB))
             ->putJson("/api/titles/{$title->id}/rating", ['rating' => 6])
             ->assertStatus(201);
