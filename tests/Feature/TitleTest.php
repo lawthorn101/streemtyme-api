@@ -99,6 +99,56 @@ class TitleTest extends TestCase
             ->assertStatus(422);
     }
 
+    public function test_showing_a_title_syncs_watch_providers_the_first_time(): void
+    {
+        Http::fake([
+            'api.themoviedb.org/3/movie/*/watch/providers' => Http::response([
+                'results' => [
+                    'US' => [
+                        'flatrate' => [
+                            ['provider_name' => 'Netflix', 'logo_path' => '/netflix.jpg'],
+                        ],
+                    ],
+                ],
+            ]),
+        ]);
+
+        $title = Title::factory()->movie()->create();
+        $user = User::factory()->create();
+
+        $response = $this->withToken($this->accountToken($user))
+            ->getJson("/api/titles/{$title->id}")
+            ->assertStatus(200);
+
+        $response->assertJsonCount(1, 'watch_providers')
+            ->assertJsonPath('watch_providers.0.provider_name', 'Netflix');
+
+        $this->assertDatabaseCount('watch_providers', 1);
+    }
+
+    public function test_showing_a_title_does_not_resync_watch_providers_when_fresh(): void
+    {
+        Http::fake([
+            'api.themoviedb.org/3/movie/*/watch/providers' => Http::response(['results' => []]),
+        ]);
+
+        $title = Title::factory()->movie()->create();
+        $title->watchProviders()->create([
+            'region' => 'US',
+            'provider_name' => 'Netflix',
+            'provider_type' => 'flatrate',
+            'tmdb_fetched_at' => now(),
+        ]);
+        $user = User::factory()->create();
+
+        $this->withToken($this->accountToken($user))
+            ->getJson("/api/titles/{$title->id}")
+            ->assertStatus(200);
+
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('watch_providers', 1);
+    }
+
     public function test_fetching_episodes_for_a_season_syncs_and_returns_them(): void
     {
         Http::fake([
