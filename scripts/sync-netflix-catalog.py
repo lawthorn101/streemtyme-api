@@ -144,11 +144,16 @@ def sync(dry_run, catalog_file):
                     items = fetch_catalog(won_type)
 
                 for item in items:
-                    year = item.get("year")
-                    if not year or not str(year).isdigit():
+                    # Ongoing/renewed shows get a range like "2023-" or
+                    # "2020-2021" here, not a plain year - take the leading
+                    # 4 digits (the show's start year, matching our own
+                    # release_date/first-air-date year) rather than requiring
+                    # the whole field to be a single year.
+                    year_match = re.match(r"(\d{4})", str(item.get("year") or ""))
+                    if not year_match:
                         continue
 
-                    key = (normalize_title(item["title"]), int(year), our_type)
+                    key = (normalize_title(item["title"]), int(year_match.group(1)), our_type)
                     candidates = our_titles.get(key, [])
 
                     if len(candidates) == 1:
