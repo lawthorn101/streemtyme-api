@@ -12,13 +12,10 @@ consistently (e.g. "Amazon", "Netflix", "Apple").
 
 Requires: pip install pymysql
 
-Connection settings come from environment variables - fill these in
-yourself rather than hardcoding credentials in this file:
-  STREEMTYME_DB_HOST      (required)
-  STREEMTYME_DB_PORT      (default: 3306)
-  STREEMTYME_DB_USER      (required)
-  STREEMTYME_DB_PASSWORD  (required)
-  STREEMTYME_DB_NAME      (default: streemtyme)
+Connection settings: set STREEMTYME_DB_HOST/PORT/USER/PASSWORD/NAME as
+environment variables if you want to override something, but by default
+this reads DB_HOST/DB_USERNAME/DB_PASSWORD/etc straight from Laravel's own
+.env (one directory up) - see _db.py. No manual export needed.
 
 Usage:
   python set-title-link.py list [--provider <name>]
@@ -27,33 +24,9 @@ Usage:
 """
 
 import argparse
-import os
 import sys
 
-import pymysql
-
-
-def connect():
-    host = os.environ.get("STREEMTYME_DB_HOST")
-    user = os.environ.get("STREEMTYME_DB_USER")
-    password = os.environ.get("STREEMTYME_DB_PASSWORD")
-
-    if not host or not user or not password:
-        sys.exit(
-            "Missing DB connection settings - set STREEMTYME_DB_HOST, "
-            "STREEMTYME_DB_USER, and STREEMTYME_DB_PASSWORD as environment "
-            "variables first."
-        )
-
-    return pymysql.connect(
-        host=host,
-        port=int(os.environ.get("STREEMTYME_DB_PORT", 3306)),
-        user=user,
-        password=password,
-        database=os.environ.get("STREEMTYME_DB_NAME", "streemtyme"),
-        charset="utf8mb4",
-        cursorclass=pymysql.cursors.DictCursor,
-    )
+from _db import connect
 
 
 def find_title(cursor, title_id: int):
