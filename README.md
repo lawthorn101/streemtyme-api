@@ -213,6 +213,10 @@ Current coverage: registration/login/logout (including wrong-password and duplic
 
 ## Infrastructure & CI/CD
 
+Day-to-day operational procedures (deploying, server access, the Netflix
+catalog re-sync, force-resyncing TMDB/OMDb data) live in
+[RUNBOOK.md](RUNBOOK.md), not here.
+
 Hosted on a shared Linux box (Apache + PHP-FPM + MySQL). Secrets (DB credentials, TMDB API keys) are kept out of version control entirely — provided to the app via environment configuration, never committed.
 
 Deployment: GitHub Actions, triggered on push to `main`, connects over SSH with a dedicated **read-only** deploy key scoped to this repository only, and runs a `git pull` on the server. No self-hosted runner, no webhook listener exposed on the server — the only thing that reaches the box is an outbound-initiated, key-scoped `git pull`.
