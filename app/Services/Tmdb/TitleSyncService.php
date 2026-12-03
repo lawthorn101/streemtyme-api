@@ -26,6 +26,10 @@ class TitleSyncService
             ? $this->tmdb->movieDetails($tmdbId)
             : $this->tmdb->tvDetails($tmdbId);
 
+        if ($type === 'tv') {
+            $details['imdb_id'] = $this->tmdb->tvExternalIds($tmdbId)['imdb_id'] ?? null;
+        }
+
         return Title::query()->updateOrCreate(
             ['tmdb_id' => $tmdbId, 'type' => $type],
             $this->mapTitleAttributes($details, $type)
@@ -48,6 +52,7 @@ class TitleSyncService
         $isMovie = $type === 'movie';
 
         return [
+            'imdb_id' => $details['imdb_id'] ?? null,
             'name' => $isMovie ? $details['title'] : $details['name'],
             'overview' => $details['overview'] ?? null,
             'poster_path' => $details['poster_path'] ?? null,
