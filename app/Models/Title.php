@@ -27,6 +27,10 @@ class Title extends Model
         'avg_rating',
         'rating_count',
         'tmdb_last_fetched_at',
+        'imdb_rating',
+        'rotten_tomatoes_rating',
+        'metascore',
+        'omdb_fetched_at',
     ];
 
     protected function casts(): array
@@ -36,6 +40,7 @@ class Title extends Model
             'release_date' => 'date',
             'tmdb_last_fetched_at' => 'datetime',
             'avg_rating' => 'decimal:2',
+            'omdb_fetched_at' => 'datetime',
         ];
     }
 
