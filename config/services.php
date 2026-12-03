@@ -47,4 +47,11 @@ return [
         'stale_after_days' => env('TMDB_STALE_AFTER_DAYS', 7),
     ],
 
+    'omdb' => [
+        'base_url' => env('OMDB_BASE_URL', 'http://www.omdbapi.com'),
+        'key' => env('OMDB_API_KEY'),
+        // How long cached IMDb/RT/Metascore ratings are considered fresh before refetching.
+        'stale_after_days' => env('OMDB_STALE_AFTER_DAYS', 7),
+    ],
+
 ];
