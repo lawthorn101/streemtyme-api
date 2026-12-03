@@ -43,6 +43,23 @@ class TmdbClient
         return $results;
     }
 
+    /**
+     * Title-only search, one media type at a time. Deliberately doesn't take
+     * a year param - TMDB's own year filter on these endpoints is stricter
+     * than useful (can drop a legitimate match over a one-year discrepancy
+     * between data sources), so callers filter candidates by year
+     * themselves from the full, unfiltered result list.
+     */
+    public function searchMovie(string $query): array
+    {
+        return $this->get('search/movie', ['query' => $query]);
+    }
+
+    public function searchTv(string $query): array
+    {
+        return $this->get('search/tv', ['query' => $query]);
+    }
+
     public function movieDetails(int $tmdbId): array
     {
         return $this->get("movie/{$tmdbId}");
