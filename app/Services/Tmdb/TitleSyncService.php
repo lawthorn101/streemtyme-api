@@ -100,6 +100,27 @@ class TitleSyncService
     }
 
     /**
+     * Sync watch providers only if we've never fetched them or the cache has
+     * gone stale - called from the title detail endpoint, so a page view
+     * doesn't always cost a live TMDB call the way an explicit refresh
+     * command should.
+     */
+    public function ensureWatchProviders(Title $title): void
+    {
+        $latestFetch = $title->watchProviders()->max('tmdb_fetched_at');
+
+        if ($latestFetch) {
+            $staleAfterDays = (int) config('services.tmdb.stale_after_days');
+
+            if (Carbon::parse($latestFetch)->gt(Carbon::now()->subDays($staleAfterDays))) {
+                return;
+            }
+        }
+
+        $this->syncWatchProviders($title);
+    }
+
+    /**
      * Refresh every region's watch-provider listing for a title. Replaces
      * (rather than merges) the cached rows, since this is pure cache data.
      */
