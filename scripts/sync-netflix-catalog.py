@@ -23,13 +23,10 @@ normal machine/network.
 
 Requires: pip install requests pymysql
 
-Connection settings come from environment variables, same as
-set-title-link.py:
-  STREEMTYME_DB_HOST      (required)
-  STREEMTYME_DB_PORT      (default: 3306)
-  STREEMTYME_DB_USER      (required)
-  STREEMTYME_DB_PASSWORD  (required)
-  STREEMTYME_DB_NAME      (default: streemtyme)
+Connection settings: set STREEMTYME_DB_HOST/PORT/USER/PASSWORD/NAME as
+environment variables if you want to override something, but by default
+this reads DB_HOST/DB_USERNAME/DB_PASSWORD/etc straight from Laravel's own
+.env (one directory up) - see _db.py. No manual export needed.
 
 Usage:
   python sync-netflix-catalog.py [--dry-run] [--catalog-file netflix_catalog.json]
@@ -37,13 +34,12 @@ Usage:
 
 import argparse
 import json
-import os
 import re
-import sys
 import time
 
-import pymysql
 import requests
+
+from _db import connect
 
 API_URL = "https://www.whats-on-netflix.com/wp-json/won-library/v1/titles"
 USER_AGENT = "streemtyme.com-personal-project (https://github.com/lawthorn101/streemtyme-api)"
@@ -51,29 +47,6 @@ PAGE_SIZE = 60
 REQUEST_DELAY_SECONDS = 0.3
 
 WON_TYPE_TO_OUR_TYPE = {"Movie": "movie", "TV": "tv"}
-
-
-def connect():
-    host = os.environ.get("STREEMTYME_DB_HOST")
-    user = os.environ.get("STREEMTYME_DB_USER")
-    password = os.environ.get("STREEMTYME_DB_PASSWORD")
-
-    if not host or not user or not password:
-        sys.exit(
-            "Missing DB connection settings - set STREEMTYME_DB_HOST, "
-            "STREEMTYME_DB_USER, and STREEMTYME_DB_PASSWORD as environment "
-            "variables first."
-        )
-
-    return pymysql.connect(
-        host=host,
-        port=int(os.environ.get("STREEMTYME_DB_PORT", 3306)),
-        user=user,
-        password=password,
-        database=os.environ.get("STREEMTYME_DB_NAME", "streemtyme"),
-        charset="utf8mb4",
-        cursorclass=pymysql.cursors.DictCursor,
-    )
 
 
 def normalize_title(title):
