@@ -58,6 +58,15 @@ class TmdbClient
         return $this->get("tv/{$tmdbId}/season/{$seasonNumber}");
     }
 
+    /**
+     * TV's own details response doesn't include imdb_id (unlike movies,
+     * which do) - it's only on this separate endpoint.
+     */
+    public function tvExternalIds(int $tmdbId): array
+    {
+        return $this->get("tv/{$tmdbId}/external_ids");
+    }
+
     public function watchProviders(string $type, int $tmdbId): array
     {
         return $this->get("{$type}/{$tmdbId}/watch/providers");
