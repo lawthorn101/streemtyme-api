@@ -12,6 +12,7 @@ class Title extends Model
 
     protected $fillable = [
         'tmdb_id',
+        'imdb_id',
         'type',
         'name',
         'overview',
