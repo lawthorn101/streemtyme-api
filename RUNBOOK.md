@@ -83,6 +83,61 @@ same way as the Netflix sync above.
 .venv-scripts/bin/python scripts/set-title-link.py clear <title_id> <provider>
 ```
 
+## Bulk-matching Apple TV (or any) scraped title batches
+
+`scripts/match-apple-links.py` matches a batch of `{title, url}` pairs
+(scraped from a tv.apple.com genre/room/browse page, saved as a new JSON
+file under `scripts/data/`) against our own `titles` by normalized name,
+and reports Matched / Ambiguous / Missing. Run on the server (same DB
+access as the scripts above):
+
+```
+.venv-scripts/bin/python scripts/match-apple-links.py scripts/data/<batch>.json            # report only
+.venv-scripts/bin/python scripts/match-apple-links.py scripts/data/<batch>.json --apply     # write the matches
+```
+
+Defaults to `--type movie`; pass `--type tv` for a TV-show batch. Always
+run report-only first and sanity-check the Matched list (normalized-name
+matching with no year check can produce a false positive, e.g. two
+different movies that both reduce to the same name once "The" is
+stripped) before re-running with `--apply`.
+
+## Watchlist "filter by service"
+
+`filter_providers` (table + `FilterProvider` model) is the ordered list of
+streaming services offered as a watchlist filter button - a real table
+from day one, not a hardcoded frontend list, since the planned admin
+dashboard will eventually just CRUD this table directly. Streaming-only by
+design (`flatrate`/`free`/`ads` watch_provider types) - "available to buy"
+is a separate concern already covered by the Amazon Associates search
+link, not this filter.
+
+`GET /watchlist` always returns a `matched_providers` array per item
+(which of `filter_providers`' names this title streams on, matching either
+an exact `title_links` provider or a TMDB `watch_providers` family-prefix
+match - "Apple TV" also catches "Apple TV Plus"/"Apple TV Amazon Channel"),
+and accepts an optional `?provider=<name>` to filter server-side too -
+though the frontend currently filters client-side off `matched_providers`
+instead, same pattern as the existing status filter.
+
+To (re)populate `filter_providers` from whatever streaming services
+actually show up in our own `watch_providers` data (titles only get
+`watch_providers` synced on-demand when viewed, so this reflects whatever's
+been browsed so far, not all of TMDB):
+
+```
+php artisan filter-providers:sync             # report only
+php artisan filter-providers:sync --apply     # write the discovered list
+```
+
+This collapses TMDB/JustWatch's many near-duplicate provider_name variants
+(ad tiers, channel bundles) down to one filter option per real service via
+a shortest-name-first prefix heuristic - re-run `--apply` periodically as
+more titles get their `watch_providers` synced, and hand-correct
+`filter_providers` directly (or via the future admin dashboard) if the
+heuristic ever folds two real services together or leaves an awkward
+variant name standing on its own.
+
 ## Force a fresh resync of TMDB/OMDb data
 
 Titles normally only refresh when stale (`TMDB_STALE_AFTER_DAYS` /

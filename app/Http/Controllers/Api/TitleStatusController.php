@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\FilterProvider;
 use App\Models\Title;
+use App\Models\TitleLink;
 use App\Models\TitleStatus;
 use Illuminate\Http\Request;
 
@@ -11,24 +13,56 @@ class TitleStatusController extends Controller
 {
     /**
      * Everything tracked on the active profile, for the watchlist view -
-     * optionally narrowed to one status (e.g. the "Watching" tab).
+     * optionally narrowed to one status (e.g. the "Watching" tab) and/or
+     * one streaming service (e.g. "Netflix").
+     *
+     * Every item gets a computed `matched_providers` list (which curated
+     * filter services it's streamable on) regardless of whether `provider`
+     * was passed, so the frontend can render per-item service badges too,
+     * not just use them for filtering.
      */
     public function index(Request $request)
     {
         $data = $request->validate([
             'status' => ['sometimes', 'string', 'in:plan_to_watch,watching,completed,dropped'],
+            'provider' => ['sometimes', 'string', 'exists:filter_providers,name'],
         ]);
 
         $query = TitleStatus::query()
             ->where('profile_id', $this->activeProfile($request)->id)
-            ->with('title')
+            ->with('title.watchProviders')
             ->orderByDesc('updated_at');
 
         if (isset($data['status'])) {
             $query->where('status', $data['status']);
         }
 
-        return response()->json($query->get());
+        $items = $query->get();
+
+        $filterProviderNames = FilterProvider::orderBy('display_order')->pluck('name');
+        $linksByTmdbId = TitleLink::query()
+            ->whereIn('tmdb_id', $items->pluck('title.tmdb_id')->unique())
+            ->get()
+            ->groupBy(fn ($link) => "{$link->tmdb_id}|{$link->type}");
+
+        foreach ($items as $item) {
+            $title = $item->title;
+            $linkedProviderNames = ($linksByTmdbId->get("{$title->tmdb_id}|{$title->type}") ?? collect())
+                ->pluck('provider');
+
+            $item->setAttribute(
+                'matched_providers',
+                $title->matchedProviders($filterProviderNames, $linkedProviderNames),
+            );
+        }
+
+        if (isset($data['provider'])) {
+            $items = $items->filter(
+                fn ($item) => $item->matched_providers->contains($data['provider']),
+            )->values();
+        }
+
+        return response()->json($items);
     }
 
     public function show(Request $request, Title $title)

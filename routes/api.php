@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\EpisodeStatusController;
+use App\Http\Controllers\Api\FilterProviderController;
 use App\Http\Controllers\Api\GoogleAuthController;
 use App\Http\Controllers\Api\NoteController;
 use App\Http\Controllers\Api\ProfileController;
@@ -39,6 +40,7 @@ Route::middleware(['auth:sanctum', 'ability:account'])->group(function () {
     Route::post('/titles', [TitleController::class, 'store']);
     Route::get('/titles/{title}', [TitleController::class, 'show']);
     Route::get('/titles/{title}/episodes', [TitleController::class, 'episodes']);
+    Route::get('/filter-providers', [FilterProviderController::class, 'index']);
 
     // Tracking data: always scoped to the profile active on the token.
     Route::middleware('profile')->group(function () {

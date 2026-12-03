@@ -81,6 +81,37 @@ class Title extends Model
     }
 
     /**
+     * Which curated filter providers (see FilterProvider) this title is
+     * available to *stream* on. A provider "counts" either via an exact
+     * title_links match or a TMDB watch_providers family-prefix match (so
+     * "Apple TV" also catches TMDB's "Apple TV Plus"/"Apple TV Amazon
+     * Channel", same convention as the frontend's isRedundantWithCuratedLink).
+     *
+     * Deliberately streaming-only (flatrate/free/ads watch_providers types) -
+     * "available to buy" is a different concern, already covered by the
+     * separate Amazon Associates search link, not this filter.
+     *
+     * Takes both lists as params rather than querying them itself - callers
+     * fetch title_links and the filter_providers list once per request, not
+     * once per title, to avoid an N+1 when listing many titles at once.
+     *
+     * @param  \Illuminate\Support\Collection<int, string>  $filterProviderNames
+     * @param  \Illuminate\Support\Collection<int, string>  $linkedProviderNames  this title's own title_links provider names
+     * @return \Illuminate\Support\Collection<int, string>
+     */
+    public function matchedProviders($filterProviderNames, $linkedProviderNames)
+    {
+        $watchProviderNames = $this->watchProviders
+            ->whereIn('provider_type', ['flatrate', 'free', 'ads'])
+            ->pluck('provider_name');
+
+        return $filterProviderNames->filter(
+            fn (string $provider) => $linkedProviderNames->contains($provider)
+                || $watchProviderNames->contains(fn (string $name) => str_starts_with($name, $provider))
+        )->values();
+    }
+
+    /**
      * Recompute avg_rating/rating_count from the ratings table. Called after
      * any rating is created, updated, or deleted - these columns are a
      * denormalized cache for fast reads (e.g. a title list view), not the
