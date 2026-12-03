@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Title;
+use App\Services\Omdb\OmdbSyncService;
 use App\Services\Tmdb\TitleSyncService;
 use App\Services\Tmdb\TmdbClient;
 use Illuminate\Http\Request;
@@ -13,6 +14,7 @@ class TitleController extends Controller
     public function __construct(
         protected TmdbClient $tmdb,
         protected TitleSyncService $titleSync,
+        protected OmdbSyncService $omdbSync,
     ) {}
 
     /**
@@ -52,6 +54,7 @@ class TitleController extends Controller
     public function show(Title $title)
     {
         $this->titleSync->ensureWatchProviders($title);
+        $this->omdbSync->ensureRatings($title);
 
         return response()->json([
             ...$title->load('watchProviders')->toArray(),
