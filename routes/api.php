@@ -42,6 +42,8 @@ Route::middleware(['auth:sanctum', 'ability:account'])->group(function () {
 
     // Tracking data: always scoped to the profile active on the token.
     Route::middleware('profile')->group(function () {
+        Route::get('/watchlist', [TitleStatusController::class, 'index']);
+
         Route::get('/titles/{title}/status', [TitleStatusController::class, 'show']);
         Route::put('/titles/{title}/status', [TitleStatusController::class, 'update']);
         Route::delete('/titles/{title}/status', [TitleStatusController::class, 'destroy']);
