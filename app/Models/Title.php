@@ -26,7 +26,6 @@ class Title extends Model
         'avg_rating',
         'rating_count',
         'tmdb_last_fetched_at',
-        'amazon_url',
     ];
 
     protected function casts(): array
@@ -62,6 +61,17 @@ class Title extends Model
     public function notes(): HasMany
     {
         return $this->hasMany(Note::class);
+    }
+
+    /**
+     * Our own manually-curated provider links (Amazon, Netflix, Apple, ...).
+     * Not a normal Eloquent relation: title_links is keyed by tmdb_id/type,
+     * not titles.id, so this data survives a TMDB-cache purge/re-import of
+     * this row (see TitleLink for why).
+     */
+    public function titleLinks()
+    {
+        return TitleLink::where('tmdb_id', $this->tmdb_id)->where('type', $this->type);
     }
 
     /**
