@@ -132,11 +132,18 @@ php artisan filter-providers:sync --apply     # write the discovered list
 
 This collapses TMDB/JustWatch's many near-duplicate provider_name variants
 (ad tiers, channel bundles) down to one filter option per real service via
-a shortest-name-first prefix heuristic - re-run `--apply` periodically as
-more titles get their `watch_providers` synced, and hand-correct
-`filter_providers` directly (or via the future admin dashboard) if the
-heuristic ever folds two real services together or leaves an awkward
-variant name standing on its own.
+a shortest-name-first prefix heuristic, and is region-locked to US (same
+`PROVIDER_REGION` as the frontend) - `watch_providers` stores every region
+TMDB returns, not just this one. Re-run `--apply` periodically as more
+titles get their `watch_providers` synced.
+
+To hide a discovered service from the live filter buttons without
+deleting its row (so a later `--apply` doesn't just re-add it):
+
+```
+php artisan filter-providers:toggle "<name>" off   # hide it
+php artisan filter-providers:toggle "<name>" on    # show it again
+```
 
 ## Force a fresh resync of TMDB/OMDb data
 

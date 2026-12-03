@@ -26,6 +26,12 @@ use Illuminate\Support\Facades\DB;
  * rent/buy provider rows are deliberately excluded - "available to buy"
  * is handled by the separate Amazon Associates search links, not this
  * streaming-services filter.
+ *
+ * Also region-locked to US, same as the frontend (title-detail.ts's own
+ * PROVIDER_REGION constant) - watch_providers stores every region TMDB
+ * returns, not just the one this app actually shows, so an unfiltered scan
+ * pulls in dozens of other countries' services (Sky, Canal+, JioHotstar,
+ * Movistar Plus+, ...) that are never relevant here.
  */
 class SyncFilterProviders extends Command
 {
@@ -35,9 +41,12 @@ class SyncFilterProviders extends Command
 
     protected const STREAMING_TYPES = ['flatrate', 'free', 'ads'];
 
+    protected const REGION = 'US';
+
     public function handle(): int
     {
         $rows = DB::table('watch_providers')
+            ->where('region', self::REGION)
             ->whereIn('provider_type', self::STREAMING_TYPES)
             ->selectRaw('provider_name, count(distinct title_id) as title_count')
             ->groupBy('provider_name')

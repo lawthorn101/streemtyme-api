@@ -99,9 +99,18 @@ class Title extends Model
      * @param  \Illuminate\Support\Collection<int, string>  $linkedProviderNames  this title's own title_links provider names
      * @return \Illuminate\Support\Collection<int, string>
      */
+    /**
+     * Same region this app actually shows (title-detail.ts's own
+     * PROVIDER_REGION) - watch_providers stores every region TMDB returns,
+     * not just this one, so matching without this filter would also match
+     * on other countries' services.
+     */
+    public const PROVIDER_REGION = 'US';
+
     public function matchedProviders($filterProviderNames, $linkedProviderNames)
     {
         $watchProviderNames = $this->watchProviders
+            ->where('region', self::PROVIDER_REGION)
             ->whereIn('provider_type', ['flatrate', 'free', 'ads'])
             ->pluck('provider_name');
 

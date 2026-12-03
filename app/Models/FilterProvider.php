@@ -13,7 +13,15 @@ class FilterProvider extends Model
     protected $fillable = [
         'name',
         'display_order',
+        'use_provider',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'use_provider' => 'boolean',
+        ];
+    }
 
     public $timestamps = true;
 }

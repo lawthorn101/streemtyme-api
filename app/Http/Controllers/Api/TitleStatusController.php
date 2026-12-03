@@ -25,7 +25,7 @@ class TitleStatusController extends Controller
     {
         $data = $request->validate([
             'status' => ['sometimes', 'string', 'in:plan_to_watch,watching,completed,dropped'],
-            'provider' => ['sometimes', 'string', 'exists:filter_providers,name'],
+            'provider' => ['sometimes', 'string', 'exists:filter_providers,name,use_provider,1'],
         ]);
 
         $query = TitleStatus::query()
@@ -39,7 +39,7 @@ class TitleStatusController extends Controller
 
         $items = $query->get();
 
-        $filterProviderNames = FilterProvider::orderBy('display_order')->pluck('name');
+        $filterProviderNames = FilterProvider::where('use_provider', true)->orderBy('display_order')->pluck('name');
         $linksByTmdbId = TitleLink::query()
             ->whereIn('tmdb_id', $items->pluck('title.tmdb_id')->unique())
             ->get()
