@@ -26,6 +26,7 @@ class Title extends Model
         'avg_rating',
         'rating_count',
         'tmdb_last_fetched_at',
+        'amazon_url',
     ];
 
     protected function casts(): array
