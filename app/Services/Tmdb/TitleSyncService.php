@@ -107,17 +107,28 @@ class TitleSyncService
      */
     public function ensureWatchProviders(Title $title): void
     {
-        $latestFetch = $title->watchProviders()->max('tmdb_fetched_at');
+        $providers = $title->watchProviders;
 
-        if ($latestFetch) {
-            $staleAfterDays = (int) config('services.tmdb.stale_after_days');
-
-            if (Carbon::parse($latestFetch)->gt(Carbon::now()->subDays($staleAfterDays))) {
-                return;
-            }
+        if ($providers->isEmpty()) {
+            $this->syncWatchProviders($title);
+            return;
         }
 
-        $this->syncWatchProviders($title);
+        // A row cached before the "link" column existed has it as null even
+        // though it isn't actually stale by date - treat that as needing a
+        // resync too, so already-cached titles self-heal on their next view
+        // instead of waiting out the full staleness window.
+        if ($providers->contains(fn (WatchProvider $provider) => $provider->link === null)) {
+            $this->syncWatchProviders($title);
+            return;
+        }
+
+        $staleAfterDays = (int) config('services.tmdb.stale_after_days');
+        $latestFetch = $providers->max('tmdb_fetched_at');
+
+        if (Carbon::parse($latestFetch)->lte(Carbon::now()->subDays($staleAfterDays))) {
+            $this->syncWatchProviders($title);
+        }
     }
 
     /**

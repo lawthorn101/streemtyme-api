@@ -139,6 +139,7 @@ class TitleTest extends TestCase
             'region' => 'US',
             'provider_name' => 'Netflix',
             'provider_type' => 'flatrate',
+            'link' => 'https://www.themoviedb.org/movie/123-example/watch?locale=US',
             'tmdb_fetched_at' => now(),
         ]);
         $user = User::factory()->create();
@@ -149,6 +150,38 @@ class TitleTest extends TestCase
 
         Http::assertNothingSent();
         $this->assertDatabaseCount('watch_providers', 1);
+    }
+
+    public function test_showing_a_title_resyncs_watch_providers_missing_a_link_even_when_fresh(): void
+    {
+        Http::fake([
+            'api.themoviedb.org/3/movie/*/watch/providers' => Http::response([
+                'results' => [
+                    'US' => [
+                        'link' => 'https://www.themoviedb.org/movie/123-example/watch?locale=US',
+                        'flatrate' => [
+                            ['provider_name' => 'Netflix', 'logo_path' => '/netflix.jpg'],
+                        ],
+                    ],
+                ],
+            ]),
+        ]);
+
+        $title = Title::factory()->movie()->create();
+        $title->watchProviders()->create([
+            'region' => 'US',
+            'provider_name' => 'Netflix',
+            'provider_type' => 'flatrate',
+            'link' => null,
+            'tmdb_fetched_at' => now(),
+        ]);
+        $user = User::factory()->create();
+
+        $response = $this->withToken($this->accountToken($user))
+            ->getJson("/api/titles/{$title->id}")
+            ->assertStatus(200);
+
+        $response->assertJsonPath('watch_providers.0.link', 'https://www.themoviedb.org/movie/123-example/watch?locale=US');
     }
 
     public function test_fetching_episodes_for_a_season_syncs_and_returns_them(): void
