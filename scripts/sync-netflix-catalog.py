@@ -13,6 +13,14 @@ alone and reported rather than guessed at - a wrong link is worse than no
 link, and falling back to the generic TMDB watch page (see watchLink() on
 the frontend) is always the safe default.
 
+This script needs to run where the database is reachable (production's
+MySQL only accepts localhost connections, by design), but the production
+server's IP gets Cloudflare-bot-challenged by whats-on-netflix.com (no
+normal IP does). So: pass --catalog-file with a file produced by
+fetch-netflix-catalog.py (run that part from a normal machine) instead of
+fetching live. Live fetching (no --catalog-file) still works fine from a
+normal machine/network.
+
 Requires: pip install requests pymysql
 
 Connection settings come from environment variables, same as
@@ -24,10 +32,11 @@ set-title-link.py:
   STREEMTYME_DB_NAME      (default: streemtyme)
 
 Usage:
-  python sync-netflix-catalog.py [--dry-run]
+  python sync-netflix-catalog.py [--dry-run] [--catalog-file netflix_catalog.json]
 """
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -98,6 +107,11 @@ def fetch_catalog(won_type):
     return items
 
 
+def load_catalog_from_file(path):
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
 def load_our_titles(cursor):
     cursor.execute("SELECT id, tmdb_id, type, name, release_date FROM titles")
     index = {}
@@ -109,19 +123,27 @@ def load_our_titles(cursor):
     return index
 
 
-def sync(dry_run):
+def sync(dry_run, catalog_file):
     conn = connect()
     try:
         with conn.cursor() as cursor:
             our_titles = load_our_titles(cursor)
             print(f"Loaded {sum(len(v) for v in our_titles.values())} of our own titles to match against.\n")
 
+            catalog = load_catalog_from_file(catalog_file) if catalog_file else None
+
             matched = []
             ambiguous = []
 
             for won_type, our_type in WON_TYPE_TO_OUR_TYPE.items():
-                print(f"Fetching Netflix catalog: {won_type}")
-                for item in fetch_catalog(won_type):
+                if catalog is not None:
+                    items = catalog.get(won_type, [])
+                    print(f"Using cached Netflix catalog: {won_type} ({len(items)} titles)")
+                else:
+                    print(f"Fetching Netflix catalog: {won_type}")
+                    items = fetch_catalog(won_type)
+
+                for item in items:
                     year = item.get("year")
                     if not year or not str(year).isdigit():
                         continue
@@ -163,8 +185,12 @@ def sync(dry_run):
 def main():
     parser = argparse.ArgumentParser(description="Sync Netflix deep links into title_links.")
     parser.add_argument("--dry-run", action="store_true", help="Match and report, but don't write to the database.")
+    parser.add_argument(
+        "--catalog-file",
+        help="Read the Netflix catalog from this JSON file (from fetch-netflix-catalog.py) instead of fetching it live.",
+    )
     args = parser.parse_args()
-    sync(args.dry_run)
+    sync(args.dry_run, args.catalog_file)
 
 
 if __name__ == "__main__":
