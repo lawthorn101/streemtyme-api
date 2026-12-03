@@ -51,6 +51,8 @@ class TitleController extends Controller
 
     public function show(Title $title)
     {
+        $this->titleSync->ensureWatchProviders($title);
+
         return response()->json($title->load('watchProviders'));
     }
 
