@@ -140,6 +140,10 @@ class TitleSyncService
                         'provider_name' => $provider['provider_name'],
                         'provider_logo_path' => $provider['logo_path'] ?? null,
                         'provider_type' => $providerType,
+                        // TMDB's own "where to watch" page for this title/region - the
+                        // same URL for every provider in the region, since TMDB doesn't
+                        // expose each provider's own internal title id to link deeper.
+                        'link' => $regionData['link'] ?? null,
                         'tmdb_fetched_at' => $now,
                         'created_at' => $now,
                         'updated_at' => $now,

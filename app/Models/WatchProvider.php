@@ -16,6 +16,7 @@ class WatchProvider extends Model
         'provider_name',
         'provider_logo_path',
         'provider_type',
+        'link',
         'tmdb_fetched_at',
     ];
 
