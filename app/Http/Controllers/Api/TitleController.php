@@ -53,7 +53,10 @@ class TitleController extends Controller
     {
         $this->titleSync->ensureWatchProviders($title);
 
-        return response()->json($title->load('watchProviders'));
+        return response()->json([
+            ...$title->load('watchProviders')->toArray(),
+            'links' => $title->titleLinks()->pluck('url', 'provider'),
+        ]);
     }
 
     /**
