@@ -64,6 +64,17 @@ class Title extends Model
     }
 
     /**
+     * Our own manually-curated provider links (Amazon, Netflix, Apple, ...).
+     * Not a normal Eloquent relation: title_links is keyed by tmdb_id/type,
+     * not titles.id, so this data survives a TMDB-cache purge/re-import of
+     * this row (see TitleLink for why).
+     */
+    public function titleLinks()
+    {
+        return TitleLink::where('tmdb_id', $this->tmdb_id)->where('type', $this->type);
+    }
+
+    /**
      * Recompute avg_rating/rating_count from the ratings table. Called after
      * any rating is created, updated, or deleted - these columns are a
      * denormalized cache for fast reads (e.g. a title list view), not the
