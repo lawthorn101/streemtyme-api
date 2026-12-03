@@ -12,6 +12,7 @@ architecture, data model, and API reference, see [README.md](README.md).
    ./scripts/push-main.sh            # both streemtyme-api and streemtyme-web
    ./scripts/push-main.sh --api      # streemtyme-api only
    ./scripts/push-main.sh --web      # streemtyme-web only
+   locally: /c/repos/sites/streemtyme.com/scripts/./push-main.sh --api
    ```
 3. GitHub Actions' push-trigger for this repo has observed delays of
    1-2.5 minutes. Don't wait on it - trigger the deploy manually right
