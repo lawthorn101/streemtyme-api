@@ -108,4 +108,46 @@ class TitleStatusTest extends TestCase
             ->putJson("/api/titles/{$title->id}/status", ['status' => 'binge_watching'])
             ->assertStatus(422);
     }
+
+    public function test_the_watchlist_lists_everything_tracked_on_the_active_profile(): void
+    {
+        $profile = Profile::factory()->create();
+        $watching = Title::factory()->create();
+        $completed = Title::factory()->create();
+        TitleStatus::factory()->for($profile)->for($watching)->create(['status' => 'watching']);
+        TitleStatus::factory()->for($profile)->for($completed)->create(['status' => 'completed']);
+
+        $response = $this->withToken($this->profileToken($profile))->getJson('/api/watchlist')->assertStatus(200);
+
+        $response->assertJsonCount(2);
+        $this->assertSame($completed->id, $response->json('0.title.id'));
+        $this->assertSame($watching->id, $response->json('1.title.id'));
+    }
+
+    public function test_the_watchlist_can_be_filtered_by_status(): void
+    {
+        $profile = Profile::factory()->create();
+        $watching = Title::factory()->create();
+        $completed = Title::factory()->create();
+        TitleStatus::factory()->for($profile)->for($watching)->create(['status' => 'watching']);
+        TitleStatus::factory()->for($profile)->for($completed)->create(['status' => 'completed']);
+
+        $this->withToken($this->profileToken($profile))
+            ->getJson('/api/watchlist?status=watching')
+            ->assertStatus(200)
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.title.id', $watching->id);
+    }
+
+    public function test_the_watchlist_does_not_include_another_profiles_titles(): void
+    {
+        $profileA = Profile::factory()->create();
+        $profileB = Profile::factory()->create();
+        TitleStatus::factory()->for($profileB)->create();
+
+        $this->withToken($this->profileToken($profileA))
+            ->getJson('/api/watchlist')
+            ->assertStatus(200)
+            ->assertJsonCount(0);
+    }
 }

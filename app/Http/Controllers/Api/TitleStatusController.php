@@ -9,6 +9,28 @@ use Illuminate\Http\Request;
 
 class TitleStatusController extends Controller
 {
+    /**
+     * Everything tracked on the active profile, for the watchlist view -
+     * optionally narrowed to one status (e.g. the "Watching" tab).
+     */
+    public function index(Request $request)
+    {
+        $data = $request->validate([
+            'status' => ['sometimes', 'string', 'in:plan_to_watch,watching,completed,dropped'],
+        ]);
+
+        $query = TitleStatus::query()
+            ->where('profile_id', $this->activeProfile($request)->id)
+            ->with('title')
+            ->orderByDesc('updated_at');
+
+        if (isset($data['status'])) {
+            $query->where('status', $data['status']);
+        }
+
+        return response()->json($query->get());
+    }
+
     public function show(Request $request, Title $title)
     {
         $status = TitleStatus::query()
