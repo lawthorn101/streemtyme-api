@@ -12,13 +12,14 @@ class TitleSyncService
     public function __construct(protected TmdbClient $tmdb) {}
 
     /**
-     * Get a cached Title, fetching/refreshing it from TMDB if missing or stale.
+     * Get a cached Title, fetching/refreshing it from TMDB if missing or
+     * stale (or always, if $force - e.g. an explicit admin-triggered resync).
      */
-    public function findOrFetchTitle(int $tmdbId, string $type): Title
+    public function findOrFetchTitle(int $tmdbId, string $type, bool $force = false): Title
     {
         $title = Title::query()->where('tmdb_id', $tmdbId)->where('type', $type)->first();
 
-        if ($title && ! $this->isStale($title)) {
+        if ($title && ! $force && ! $this->isStale($title)) {
             return $title;
         }
 
