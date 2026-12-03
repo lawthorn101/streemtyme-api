@@ -105,6 +105,7 @@ class TitleTest extends TestCase
             'api.themoviedb.org/3/movie/*/watch/providers' => Http::response([
                 'results' => [
                     'US' => [
+                        'link' => 'https://www.themoviedb.org/movie/123-example/watch?locale=US',
                         'flatrate' => [
                             ['provider_name' => 'Netflix', 'logo_path' => '/netflix.jpg'],
                         ],
@@ -121,7 +122,8 @@ class TitleTest extends TestCase
             ->assertStatus(200);
 
         $response->assertJsonCount(1, 'watch_providers')
-            ->assertJsonPath('watch_providers.0.provider_name', 'Netflix');
+            ->assertJsonPath('watch_providers.0.provider_name', 'Netflix')
+            ->assertJsonPath('watch_providers.0.link', 'https://www.themoviedb.org/movie/123-example/watch?locale=US');
 
         $this->assertDatabaseCount('watch_providers', 1);
     }
