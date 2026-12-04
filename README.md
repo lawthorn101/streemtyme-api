@@ -6,7 +6,7 @@ This is a portfolio project: a from-scratch build demonstrating backend API desi
 
 ## Status
 
-Early development. Backend schema, TMDB integration, auth/profile endpoints, and the core tracking API (watch status, episode progress, ratings, notes) are in place and tested; the Angular frontend and the mobile app shell are not yet built.
+Active development, live in production. Backend schema, TMDB/OMDb integration, auth (password + Google sign-in), multi-profile tracking (watch status, episode progress, ratings, notes), watchlist filter-by-streaming-service, and an admin dashboard API (curated title deep-links, filter-provider management) are built and tested. The Angular frontend ([`streemtyme-web`](https://github.com/lawthorn101/streemtyme-web)) is also live, covering all of the above end to end. Not yet built: the Capacitor-wrapped mobile app shell.
 
 ## Stack
 
@@ -17,7 +17,7 @@ Early development. Backend schema, TMDB integration, auth/profile endpoints, and
 | Mobile | Capacitor | Wraps the same Angular web app for iOS and Android — one codebase instead of a parallel React Native build. |
 | Database | MySQL | Dedicated least-privilege app user, separate from any admin/root DB account. |
 | Data source | TMDB API | Metadata *and* streaming-provider availability (TMDB's `/watch/providers` endpoint, itself JustWatch-sourced) from a single, free, personal-use API key — no scraping of individual streaming services, no second data vendor. |
-| Auth | Email + password | Structured so OAuth providers can be added later without a schema rewrite. |
+| Auth | Email + password, and Google sign-in | Started as email/password only, structured so OAuth providers could be added without a schema rewrite - Google was added on exactly that path, linking by email if an existing password account signs in with Google for the first time. |
 
 **Explicitly avoided:** Node.js on the backend (PHP/Laravel fit the existing server and the relational schema better), scraping streaming services directly (ToS risk, app-store risk), and a second metadata/availability vendor (TMDB's own endpoint already covers it).
 
@@ -29,9 +29,9 @@ This is the standard decoupled API+SPA pattern rather than a monorepo, for a few
 
 - **Independent deploys.** A frontend-only fix shouldn't need to touch the API's pipeline, and vice versa - each gets its own release cadence.
 - **The mobile app wraps only the frontend.** Capacitor packages the Angular codebase for iOS/Android; keeping it in its own self-contained repo (no Laravel code alongside it) is what makes that wrapping clean.
-- **Real CORS, not same-origin convenience.** Because the SPA and the API are genuinely different origins, the API will need explicit CORS configuration for `www.streemtyme.com` once the frontend exists - worth doing properly now rather than papering over it with a same-origin proxy trick that wouldn't reflect how a production deployment like this actually works. (Not yet needed: the API currently uses Bearer-token auth only, no cookie-based session auth, so no CORS config has been added yet.)
+- **Real CORS, not same-origin convenience.** Because the SPA and the API are genuinely different origins, cross-origin requests from `www.streemtyme.com` to `api.streemtyme.com` go through actual browser CORS handling in production, not a same-origin proxy trick that wouldn't reflect how a production deployment like this actually works. There's still no `config/cors.php` published in this repo - Laravel's `HandleCors` middleware is active on every request regardless (it's framework-default, not opt-in), running on its unmodified defaults. Worth a closer look (explicit `allowed_origins` instead of the framework default) before this ever needs to serve a second, less-trusted frontend.
 
-`api.streemtyme.com`'s vhost + SSL were set up 2026-12-02 - DocumentRoot is `/var/www/public_html/api.streemtyme.com/laravel/public`, matching this server's standard per-site layout. `www.streemtyme.com` currently serves a static placeholder page until the Angular build output is deployed there.
+`api.streemtyme.com`'s vhost + SSL were set up 2026-12-02 - DocumentRoot is `/var/www/public_html/api.streemtyme.com/laravel/public`, matching this server's standard per-site layout. `www.streemtyme.com` serves the built Angular app's static output, deployed via its own CI/CD pipeline (see [`streemtyme-web`](https://github.com/lawthorn101/streemtyme-web)).
 
 ## Data model
 
