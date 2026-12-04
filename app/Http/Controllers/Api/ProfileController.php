@@ -61,14 +61,19 @@ class ProfileController extends Controller
      * Mint a new token scoped to this profile. The active profile for any
      * subsequent request is carried entirely by the token's abilities
      * (see ResolveActiveProfile) rather than server-side session state.
+     *
+     * Built on top of tokenAbilities(), not a bare ['account', ...] literal
+     * - this token *replaces* the caller's stored token client-side (see
+     * Auth.ensureProfileToken), so if it dropped 'admin' here, viewing the
+     * watchlist would silently demote an admin's session the moment they
+     * landed on it.
      */
     public function mintToken(Request $request, Profile $profile)
     {
         $this->authorizeOwnership($request, $profile);
 
-        $token = $request->user()
-            ->createToken("profile:{$profile->id}", ['account', "profile:{$profile->id}"])
-            ->plainTextToken;
+        $abilities = [...$this->tokenAbilities($request->user()), "profile:{$profile->id}"];
+        $token = $request->user()->createToken("profile:{$profile->id}", $abilities)->plainTextToken;
 
         return response()->json(['token' => $token, 'profile' => $profile]);
     }
