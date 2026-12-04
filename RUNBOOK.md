@@ -86,9 +86,11 @@ So: fetch locally, sync on the server.
 
 For a one-off add/edit/delete, the [admin dashboard](#admin-dashboard)'s
 Title Links page is easier than any of this - it searches our own catalog
-for the title, so there's no need to know its `title_id` ahead of time.
-The CLI below is still the right tool for anything scripted or bulk (it's
-what the Apple TV batch matcher below writes through).
+for the title (falling back to a live TMDB search + import if it isn't
+cached yet), so there's no need to know its `title_id` ahead of time, or
+to SSH in and run `tmdb:import` by hand first. The CLI below is still the
+right tool for anything scripted or bulk (it's what the Apple TV batch
+matcher below writes through).
 
 Run on the server (needs DB access); credentials auto-read from `.env` the
 same way as the Netflix sync above.
@@ -179,7 +181,10 @@ admin UI manages individual rows, it doesn't do bulk discovery/import:
   one by hand, all from the UI instead of artisan commands.
 - **Title Links** - full CRUD over `title_links`: search/filter the
   existing list, add a new link (search our own catalog for the title,
-  pick it, enter provider + URL), edit, or delete.
+  pick it, enter provider + URL), edit, or delete. If the title isn't in
+  our catalog yet, the same picker falls back to a live TMDB search with
+  an "Import" button right there - no SSH/tinker/`tmdb:import` needed to
+  get an untracked show or movie into `titles` before linking it.
 
 There's no admin signup flow by design - `is_admin` isn't mass-assignable
 (not in `User`'s fillable list), so the only way to grant it is directly on
