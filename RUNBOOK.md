@@ -20,8 +20,18 @@ architecture, data model, and API reference, see [README.md](README.md).
    ```
    gh workflow run "Deploy — streemtyme.com" --repo lawthorn101/streemtyme-api
    ```
-   (`git pull` deploys are idempotent, so the delayed automatic run landing
-   later is a harmless no-op.)
+   (The deploy is idempotent, so the delayed automatic run landing later is
+   a harmless no-op.)
+4. The server-side deploy already runs `php artisan migrate --force` for
+   you (see the `streemtyme-ci-deploy` key's forced command in
+   `claude-code-access`'s `~/.ssh/authorized_keys` - it's
+   `git checkout main && git pull origin main && php artisan migrate --force`,
+   not just a bare `git pull` like the GitHub Actions workflow file's own
+   comment claims). Running `php artisan migrate` yourself afterward is a
+   safe no-op check, not a required step - "Nothing to migrate" right after
+   a deploy is the *expected*, correct result, not a sign anything's wrong
+   (this was chased as an open mystery across a few sessions before the
+   forced command was actually read instead of assumed).
 
 ## Server access
 

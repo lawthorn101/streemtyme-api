@@ -26,8 +26,11 @@ jobs:
           # identity without disabling strict host key checking.
           fingerprint: "SHA256:eRZvzpXl8K+Ul9we7g3UuBK36B5dy6AwhhN+RshYTc4"
           # The deploy key's authorized_keys entry on the server forces
-          # "cd .../laravel && git pull origin main" regardless of what's
-          # sent here — this key can't run anything else, even if this
-          # workflow or the secret were ever compromised. The script value
-          # below is only for the Actions log; the server ignores it.
-          script: echo "Requesting deploy (server runs its own forced git pull)..."
+          # "cd .../laravel && git checkout main && git pull origin main &&
+          # php artisan migrate --force" regardless of what's sent here —
+          # this key can't run anything else, even if this workflow or the
+          # secret were ever compromised. The script value below is only
+          # for the Actions log; the server ignores it. (See RUNBOOK.md's
+          # "Deploying" section — this previously-undocumented auto-migrate
+          # step was the cause of a recurring "Nothing to migrate" mystery.)
+          script: echo "Requesting deploy (server runs its own forced git pull + migrate)..."
