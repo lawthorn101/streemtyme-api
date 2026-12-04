@@ -37,6 +37,8 @@ This is the standard decoupled API+SPA pattern rather than a monorepo, for a few
 
 Core tables: `profiles` (multi-profile accounts), `titles` (movies + shows, unified, cached from TMDB), `episodes`, `watch_providers` (per-region streaming availability), `profile_title_status` / `profile_episode_status` (per-profile watch progress and favorites), `ratings` (private per-profile scores, aggregated into a public per-title average), `notes` (private, profile-scoped, optionally attached to a title or a specific episode).
 
+Admin-curated tables (see [Admin dashboard](#admin-dashboard) below): `filter_providers` (the ordered, admin-managed list of streaming services offered as a watchlist "filter by service" option — ships with a `use_provider` flag so a discovered service can be hidden without deleting it) and `title_links` (manually-curated deep links into a title on a specific provider, e.g. Apple TV or Amazon — keyed by `tmdb_id`/`type`, not `titles.id`, so it survives a future purge/re-import of the `titles` row it describes).
+
 Design note: deleting a user cascades through their profiles and all profile-owned data (statuses, ratings, notes) — but never touches `titles`/`episodes`, since that's shared catalog data, not user-owned.
 
 ## TMDB integration
@@ -75,6 +77,7 @@ Every token is a Sanctum personal access token, sent as `Authorization: Bearer {
 
 - **Account token** (ability: `account`) — issued by register/login. Can manage the account itself: list/create/edit/delete profiles, mint a profile token, log out. Cannot touch profile-scoped data.
 - **Profile token** (abilities: `account`, `profile:{id}`) — issued by `POST /profiles/{profile}/token`. A superset of the account token (still works on every account-level endpoint above), plus it can reach profile-scoped endpoints — currently just `GET /profiles/current`, and where future status/ratings/notes endpoints will live. Which profile is "active" is encoded entirely in the token's `profile:{id}` ability, not in any server-side session — see [`ResolveActiveProfile`](app/Http/Middleware/ResolveActiveProfile.php) for why.
+- **Admin ability** (additive `admin`, stacked onto whichever token above a request uses) — granted only when `users.is_admin` is true at the moment a token is minted (register/login/Google login, and profile-token minting too — all three go through the same `Controller::tokenAbilities()` helper, so none of them can drift out of sync on this). There's no API that sets `is_admin`; it's a direct database update only (see [RUNBOOK.md](RUNBOOK.md#admin-dashboard)), and it isn't mass-assignable on the `User` model even if it were. Unlocks `/api/admin/*`.
 
 ### Endpoints
 
@@ -109,6 +112,16 @@ Every token is a Sanctum personal access token, sent as `Authorization: Bearer {
 | GET | `/notes/{note}` | profile token | Show a note (must belong to the active profile) |
 | PATCH | `/notes/{note}` | profile token | Edit a note's body (must belong to the active profile) |
 | DELETE | `/notes/{note}` | profile token | Delete a note (must belong to the active profile) |
+| GET | `/filter-providers` | account or profile token | The active (`use_provider = true`) filter-provider list, ordered |
+| GET | `/admin/filter-providers` | admin ability | Every filter-provider row, active and inactive alike |
+| POST | `/admin/filter-providers` | admin ability | Create a filter-provider row |
+| PATCH | `/admin/filter-providers/{filterProvider}` | admin ability | Update name/order/active flag |
+| DELETE | `/admin/filter-providers/{filterProvider}` | admin ability | Delete a filter-provider row |
+| GET | `/admin/title-links` | admin ability | List title_links, joined to `titles` for display (`?q=` filters by title name or provider) |
+| GET | `/admin/title-links/search-titles` | admin ability | Search our own catalog by name (`?q=`) — the "add a link" picker's title lookup |
+| POST | `/admin/title-links` | admin ability | Create (or update, if the `tmdb_id`+`type`+`provider` triple already exists) a deep link |
+| PATCH | `/admin/title-links/{titleLink}` | admin ability | Update a link's provider name and/or URL |
+| DELETE | `/admin/title-links/{titleLink}` | admin ability | Delete a link |
 
 ### Tracking endpoints: design notes
 
@@ -197,6 +210,15 @@ Authorization: Bearer 2|def456...
 
 A validation failure (e.g. duplicate email on register, missing required field) returns `422` with Laravel's standard `{"message": ..., "errors": {"field": ["..."]}}` shape. Accessing another user's profile, or any profile-scoped route with an account-only token, returns `403`. No token at all, or an invalid/revoked one, returns `401`.
 
+## Admin dashboard
+
+An in-app `/admin` section in [`streemtyme-web`](https://github.com/lawthorn101/streemtyme-web) (lazy-loaded — its own JS chunk, never fetched by a non-admin visitor) gives the admin user a UI over the two admin-curated tables above. There's no role system beyond the single `is_admin` boolean — this is a personal project with one admin, not a multi-tenant product:
+
+- **Filter Providers** — reorder, rename, toggle active/inactive, add, or delete `filter_providers` rows.
+- **Title Links** — search/filter, add (search our own catalog for the title, pick it, enter provider + URL), edit, or delete `title_links` rows.
+
+It deliberately lives inside the existing Angular app rather than a separate subdomain/vhost: the real security boundary is the API's `admin` Sanctum ability, not which origin served the HTML/JS, so a second subdomain would only add DNS/vhost/SSL/build-splitting overhead for a single-admin internal tool without adding real isolation. See [RUNBOOK.md](RUNBOOK.md#admin-dashboard) for how to grant `is_admin` to an account.
+
 ## Testing
 
 **Approach: test-alongside, not strict TDD.** A new Feature test is written for each endpoint as it's built — covering the happy path plus the real failure/security cases (wrong credentials, a user touching another user's data) — rather than writing a failing test first and coding to make it pass. The API's shape is still actively evolving (e.g. the profile-token design changed mid-build), and strict red-green-refactor fights that kind of iteration; test-alongside gets the same payoff — regression safety, documented expected behavior — without rewriting tests every time the design shifts. Once an area of the API stabilizes, stricter TDD is a reasonable approach for extending it further.
@@ -219,7 +241,7 @@ catalog re-sync, force-resyncing TMDB/OMDb data) live in
 
 Hosted on a shared Linux box (Apache + PHP-FPM + MySQL). Secrets (DB credentials, TMDB API keys) are kept out of version control entirely — provided to the app via environment configuration, never committed.
 
-Deployment: GitHub Actions, triggered on push to `main`, connects over SSH with a dedicated **read-only** deploy key scoped to this repository only, and runs a `git pull` on the server. No self-hosted runner, no webhook listener exposed on the server — the only thing that reaches the box is an outbound-initiated, key-scoped `git pull`.
+Deployment: GitHub Actions, triggered on push to `main`, connects over SSH with a dedicated deploy key whose `authorized_keys` entry forces one fixed command regardless of what the workflow sends — `git checkout main && git pull origin main && php artisan migrate --force` — so the key can't run anything else even if the workflow or the secret were ever compromised. No self-hosted runner, no webhook listener exposed on the server. (This auto-migrate step went undocumented here for a while and was mistaken for a bug more than once — see [RUNBOOK.md](RUNBOOK.md#deploying-push-to-main) — until the actual `authorized_keys` entry was read instead of assumed.)
 
 **The automatic push-trigger is reliable but slow.** GitHub's push-event delivery for this workflow has consistently landed 1–2.5 minutes after the actual `git push`, not immediately — observed across several deploys, every one of which did eventually fire correctly. This is GitHub-side event-delivery latency, not a misconfiguration: Actions is enabled with no throttling on this repo, and the workflow/key/host setup is otherwise unchanged. Since a `git pull` deploy is idempotent (harmless to run twice), the practice going forward is to not wait and see — immediately after pushing to `main`, trigger the deploy manually instead:
 

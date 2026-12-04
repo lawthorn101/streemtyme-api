@@ -84,6 +84,12 @@ So: fetch locally, sync on the server.
 
 ## Curating a manual title link (any provider)
 
+For a one-off add/edit/delete, the [admin dashboard](#admin-dashboard)'s
+Title Links page is easier than any of this - it searches our own catalog
+for the title, so there's no need to know its `title_id` ahead of time.
+The CLI below is still the right tool for anything scripted or bulk (it's
+what the Apple TV batch matcher below writes through).
+
 Run on the server (needs DB access); credentials auto-read from `.env` the
 same way as the Netflix sync above.
 
@@ -116,11 +122,12 @@ stripped) before re-running with `--apply`.
 
 `filter_providers` (table + `FilterProvider` model) is the ordered list of
 streaming services offered as a watchlist filter button - a real table
-from day one, not a hardcoded frontend list, since the planned admin
-dashboard will eventually just CRUD this table directly. Streaming-only by
-design (`flatrate`/`free`/`ads` watch_provider types) - "available to buy"
-is a separate concern already covered by the Amazon Associates search
-link, not this filter.
+from day one, not a hardcoded frontend list, since the [admin
+dashboard](#admin-dashboard) now CRUDs this table directly (reorder,
+rename, toggle, add, delete - day-to-day curation belongs there, not in
+these CLI commands). Streaming-only by design (`flatrate`/`free`/`ads`
+watch_provider types) - "available to buy" is a separate concern already
+covered by the Amazon Associates search link, not this filter.
 
 `GET /watchlist` always returns a `matched_providers` array per item
 (which of `filter_providers`' names this title streams on, matching either
@@ -148,7 +155,9 @@ TMDB returns, not just this one. Re-run `--apply` periodically as more
 titles get their `watch_providers` synced.
 
 To hide a discovered service from the live filter buttons without
-deleting its row (so a later `--apply` doesn't just re-add it):
+deleting its row (so a later `--apply` doesn't just re-add it) - or just
+flip the switch on the admin dashboard's Filter Providers page instead,
+same effect:
 
 ```
 php artisan filter-providers:toggle "<name>" off   # hide it
@@ -159,8 +168,11 @@ php artisan filter-providers:toggle "<name>" on    # show it again
 
 An in-app `/admin` section in streemtyme-web (lazy-loaded, its own JS chunk -
 a non-admin visitor never fetches it) replaces hand-running
-`set-title-link.py`/`match-apple-links.py` and the `filter-providers:*`
-artisan commands above for day-to-day curation:
+`set-title-link.py` and the `filter-providers:*` artisan commands above
+for day-to-day, one-off curation. `match-apple-links.py` (bulk-matching a
+whole scraped batch at once) and `filter-providers:sync` (discovering new
+services from `watch_providers`) still only exist as CLI commands - the
+admin UI manages individual rows, it doesn't do bulk discovery/import:
 
 - **Filter Providers** - the same `filter_providers` table as above, but
   full CRUD: reorder, rename, toggle active/inactive, delete, or add a new
@@ -183,6 +195,17 @@ the `admin` Sanctum ability is baked into the token at mint time
 (`Controller::tokenAbilities`), not checked against the database on every
 request, so an already-logged-in session won't pick it up until they log
 out and back in.
+
+**Gotcha already hit once:** logging in isn't the only place a token gets
+minted. `ProfileController::mintToken` issues a *second*, profile-scoped
+token the first time any profile-scoped endpoint is hit (see
+`Auth.ensureProfileToken` on the frontend) - and since that call
+*replaces* the stored token client-side, it has to also go through
+`tokenAbilities()` rather than a bare `['account', "profile:{id}"]`
+literal, or an admin's session silently loses the `admin` ability the
+moment they load the watchlist. Already fixed, but worth remembering if a
+future token-minting path gets added: anywhere a token is created needs to
+run through the shared helper, not reinvent its own ability list.
 
 ## Force a fresh resync of TMDB/OMDb data
 
