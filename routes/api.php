@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\Admin\FilterProviderController as AdminFilterProviderController;
+use App\Http\Controllers\Api\Admin\TitleLinkController as AdminTitleLinkController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\EpisodeStatusController;
 use App\Http\Controllers\Api\FilterProviderController;
@@ -63,5 +65,20 @@ Route::middleware(['auth:sanctum', 'ability:account'])->group(function () {
         Route::get('/notes/{note}', [NoteController::class, 'show']);
         Route::patch('/notes/{note}', [NoteController::class, 'update']);
         Route::delete('/notes/{note}', [NoteController::class, 'destroy']);
+    });
+
+    // Admin dashboard: token must also carry the 'admin' ability (see
+    // Controller::tokenAbilities), minted only for users.is_admin = true.
+    Route::middleware('ability:admin')->prefix('admin')->group(function () {
+        Route::get('/filter-providers', [AdminFilterProviderController::class, 'index']);
+        Route::post('/filter-providers', [AdminFilterProviderController::class, 'store']);
+        Route::patch('/filter-providers/{filterProvider}', [AdminFilterProviderController::class, 'update']);
+        Route::delete('/filter-providers/{filterProvider}', [AdminFilterProviderController::class, 'destroy']);
+
+        Route::get('/title-links', [AdminTitleLinkController::class, 'index']);
+        Route::get('/title-links/search-titles', [AdminTitleLinkController::class, 'searchTitles']);
+        Route::post('/title-links', [AdminTitleLinkController::class, 'store']);
+        Route::patch('/title-links/{titleLink}', [AdminTitleLinkController::class, 'update']);
+        Route::delete('/title-links/{titleLink}', [AdminTitleLinkController::class, 'destroy']);
     });
 });

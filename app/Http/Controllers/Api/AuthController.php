@@ -25,7 +25,7 @@ class AuthController extends Controller
             'password' => Hash::make($data['password']),
         ]);
 
-        $token = $user->createToken('login', ['account'])->plainTextToken;
+        $token = $user->createToken('login', $this->tokenAbilities($user))->plainTextToken;
 
         return response()->json(['user' => $user, 'token' => $token], 201);
     }
@@ -45,7 +45,7 @@ class AuthController extends Controller
             ]);
         }
 
-        $token = $user->createToken('login', ['account'])->plainTextToken;
+        $token = $user->createToken('login', $this->tokenAbilities($user))->plainTextToken;
 
         return response()->json(['user' => $user, 'token' => $token]);
     }

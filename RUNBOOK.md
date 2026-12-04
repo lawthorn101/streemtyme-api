@@ -145,6 +145,35 @@ php artisan filter-providers:toggle "<name>" off   # hide it
 php artisan filter-providers:toggle "<name>" on    # show it again
 ```
 
+## Admin dashboard
+
+An in-app `/admin` section in streemtyme-web (lazy-loaded, its own JS chunk -
+a non-admin visitor never fetches it) replaces hand-running
+`set-title-link.py`/`match-apple-links.py` and the `filter-providers:*`
+artisan commands above for day-to-day curation:
+
+- **Filter Providers** - the same `filter_providers` table as above, but
+  full CRUD: reorder, rename, toggle active/inactive, delete, or add a new
+  one by hand, all from the UI instead of artisan commands.
+- **Title Links** - full CRUD over `title_links`: search/filter the
+  existing list, add a new link (search our own catalog for the title,
+  pick it, enter provider + URL), edit, or delete.
+
+There's no admin signup flow by design - `is_admin` isn't mass-assignable
+(not in `User`'s fillable list), so the only way to grant it is directly on
+the server:
+
+```
+php artisan tinker
+>>> \App\Models\User::where('email', 'you@example.com')->update(['is_admin' => true]);
+```
+
+The grant takes effect on that user's *next login* (or Google sign-in) -
+the `admin` Sanctum ability is baked into the token at mint time
+(`Controller::tokenAbilities`), not checked against the database on every
+request, so an already-logged-in session won't pick it up until they log
+out and back in.
+
 ## Force a fresh resync of TMDB/OMDb data
 
 Titles normally only refresh when stale (`TMDB_STALE_AFTER_DAYS` /
