@@ -185,6 +185,13 @@ admin UI manages individual rows, it doesn't do bulk discovery/import:
   our catalog yet, the same picker falls back to a live TMDB search with
   an "Import" button right there - no SSH/tinker/`tmdb:import` needed to
   get an untracked show or movie into `titles` before linking it.
+  - **Bulk import** - paste many `Title | Provider | URL` lines at once
+    (one per line, `#`-prefixed lines ignored) and it resolves each against
+    the local catalog, falling back to a live TMDB search/import the same
+    way the single-add picker does. Add `(Year)` after a title to pick the
+    right one when more than one title shares a name (e.g. a reboot vs. the
+    original). Anything that comes back with more than one plausible match
+    is flagged for a manual pick instead of guessing.
 
 There's no admin signup flow by design - `is_admin` isn't mass-assignable
 (not in `User`'s fillable list), so the only way to grant it is directly on

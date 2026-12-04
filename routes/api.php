@@ -52,6 +52,7 @@ Route::middleware(['auth:sanctum', 'ability:account'])->group(function () {
         Route::put('/titles/{title}/status', [TitleStatusController::class, 'update']);
         Route::delete('/titles/{title}/status', [TitleStatusController::class, 'destroy']);
 
+        Route::get('/episodes/status', [EpisodeStatusController::class, 'index']);
         Route::get('/episodes/{episode}/status', [EpisodeStatusController::class, 'show']);
         Route::put('/episodes/{episode}/status', [EpisodeStatusController::class, 'update']);
         Route::delete('/episodes/{episode}/status', [EpisodeStatusController::class, 'destroy']);
