@@ -21,14 +21,20 @@ are reported separately rather than guessed at.
 Requires: pip install pymysql
 
 Usage:
-  python match-apple-links.py <batch.json> [--type movie|tv] [--apply]
+  python match-apple-links.py <batch.json> [--type movie|tv] [--provider NAME] [--apply]
 
 batch.json is a list of {"title": "...", "url": "..."} objects. --type
 defaults to "movie" (Apple's browse/genre pages are movie-only; pass
---type tv for a TV-show batch). Without --apply this only prints a report
-(matched / ambiguous / missing) - nothing is written. With --apply, every
-unambiguous match gets an Apple TV Link upserted into title_links (same as
-set-title-link.py's "set" command, just batched).
+--type tv for a TV-show batch). --provider defaults to "Apple TV" - pass
+the exact TMDB watch_providers provider_name for whichever service the
+batch came from (e.g. "Paramount Plus"), not a shortened/display name
+(filter_providers' collapsed name) - title.links is looked up by exact
+provider_name in providerHref() on the frontend, so it has to match byte
+for byte or the curated link silently never shows up. Without --apply
+this only prints a report (matched / ambiguous / missing) - nothing is
+written. With --apply, every unambiguous match gets a --provider link
+upserted into title_links (same as set-title-link.py's "set" command,
+just batched).
 """
 
 import argparse
@@ -75,6 +81,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("batch_file")
     parser.add_argument("--type", choices=["movie", "tv"], default="movie")
+    parser.add_argument("--provider", default="Apple TV", help="Exact TMDB provider_name to write into title_links (default: Apple TV).")
     parser.add_argument("--apply", action="store_true", help="Write matches to title_links instead of just reporting.")
     args = parser.parse_args()
 
@@ -100,17 +107,17 @@ def main():
                     cursor.execute(
                         """
                         INSERT INTO title_links (tmdb_id, type, provider, url, created_at, updated_at)
-                        VALUES (%s, %s, 'Apple TV', %s, NOW(), NOW())
+                        VALUES (%s, %s, %s, %s, NOW(), NOW())
                         ON DUPLICATE KEY UPDATE url = VALUES(url), updated_at = NOW()
                         """,
-                        (row["tmdb_id"], row["type"], entry["url"]),
+                        (row["tmdb_id"], row["type"], args.provider, entry["url"]),
                     )
                 conn.commit()
     finally:
         conn.close()
 
     verb = "Set" if args.apply else "Would set"
-    print(f"=== Matched ({len(matched)}) - {verb} Apple TV link ===")
+    print(f"=== Matched ({len(matched)}) - {verb} {args.provider} link ===")
     for entry, row in matched:
         year = row["release_date"].year if row["release_date"] else "????"
         print(f"  [{row['id']:>5}] {row['name']} ({year})  <-  {entry['title']}")
