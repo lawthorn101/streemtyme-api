@@ -46,4 +46,9 @@ class Profile extends Model
     {
         return $this->hasMany(Note::class, 'profile_id');
     }
+
+    public function titleReports(): HasMany
+    {
+        return $this->hasMany(TitleReport::class, 'profile_id');
+    }
 }
