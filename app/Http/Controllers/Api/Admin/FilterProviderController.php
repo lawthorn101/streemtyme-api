@@ -26,6 +26,8 @@ class FilterProviderController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255', Rule::unique('filter_providers', 'name')],
+            'domains' => ['sometimes', 'nullable', 'array'],
+            'domains.*' => ['string', 'max:255'],
             'display_order' => ['sometimes', 'integer', 'min:0'],
             'use_provider' => ['sometimes', 'boolean'],
         ]);
@@ -42,6 +44,8 @@ class FilterProviderController extends Controller
     {
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255', Rule::unique('filter_providers', 'name')->ignore($filterProvider->id)],
+            'domains' => ['sometimes', 'nullable', 'array'],
+            'domains.*' => ['string', 'max:255'],
             'display_order' => ['sometimes', 'integer', 'min:0'],
             'use_provider' => ['sometimes', 'boolean'],
         ]);
