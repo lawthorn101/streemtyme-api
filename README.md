@@ -6,7 +6,7 @@ This is a portfolio project: a from-scratch build demonstrating backend API desi
 
 ## Status
 
-Active development, live in production. Backend schema, TMDB/OMDb integration, auth (password + Google sign-in), multi-profile tracking (watch status, episode progress, ratings, notes), watchlist filter-by-streaming-service, and an admin dashboard API (curated title deep-links, filter-provider management) are built and tested. The Angular frontend ([`streemtyme-web`](https://github.com/lawthorn101/streemtyme-web)) is also live, covering all of the above end to end. Not yet built: the Capacitor-wrapped mobile app shell.
+Active development, live in production (`APP_ENV=production`, `APP_DEBUG=false`). Backend schema, TMDB/OMDb integration, auth (password + Google sign-in), multi-profile tracking (watch status, episode progress, ratings, notes), watchlist filter-by-streaming-service, user-submitted problem reports and show requests, and an admin dashboard API (curated title deep-links, filter-provider management, report review) are built and tested. The Angular frontend ([`streemtyme-web`](https://github.com/lawthorn101/streemtyme-web)) is also live, covering all of the above end to end. Not yet built: the Capacitor-wrapped mobile app shell.
 
 ## Stack
 
@@ -37,7 +37,9 @@ This is the standard decoupled API+SPA pattern rather than a monorepo, for a few
 
 Core tables: `profiles` (multi-profile accounts), `titles` (movies + shows, unified, cached from TMDB), `episodes`, `watch_providers` (per-region streaming availability), `profile_title_status` / `profile_episode_status` (per-profile watch progress and favorites), `ratings` (private per-profile scores, aggregated into a public per-title average), `notes` (private, profile-scoped, optionally attached to a title or a specific episode).
 
-Admin-curated tables (see [Admin dashboard](#admin-dashboard) below): `filter_providers` (the ordered, admin-managed list of streaming services offered as a watchlist "filter by service" option — ships with a `use_provider` flag so a discovered service can be hidden without deleting it) and `title_links` (manually-curated deep links into a title on a specific provider, e.g. Apple TV or Amazon — keyed by `tmdb_id`/`type`, not `titles.id`, so it survives a future purge/re-import of the `titles` row it describes).
+Admin-curated tables (see [Admin dashboard](#admin-dashboard) below): `filter_providers` (the ordered, admin-managed list of streaming services offered as a watchlist "filter by service" option — ships with a `use_provider` flag so a discovered service can be hidden without deleting it, and a `domains` JSON column used to auto-detect which provider a user-submitted URL belongs to) and `title_links` (manually-curated deep links into a title on a specific provider, e.g. Apple TV or Amazon — keyed by `tmdb_id`/`type`, not `titles.id`, so it survives a future purge/re-import of the `titles` row it describes).
+
+`title_reports` holds two related, profile-scoped user submissions reviewed together in the admin dashboard: a **problem report** (something's wrong with an existing title's link — `title_id` set) and a **show request** (a title not yet in the catalog — `requested_title` free text instead, no `title_id`). Either kind can carry an optional `url`; `platform` is never trusted from the client, it's always derived server-side via `FilterProvider::matchUrl()` against `filter_providers.domains`. `status` (`open`/`resolved`/`rejected`) is admin-managed only — there's no user-facing status view.
 
 Design note: deleting a user cascades through their profiles and all profile-owned data (statuses, ratings, notes) — but never touches `titles`/`episodes`, since that's shared catalog data, not user-owned.
 
@@ -112,16 +114,19 @@ Every token is a Sanctum personal access token, sent as `Authorization: Bearer {
 | GET | `/notes/{note}` | profile token | Show a note (must belong to the active profile) |
 | PATCH | `/notes/{note}` | profile token | Edit a note's body (must belong to the active profile) |
 | DELETE | `/notes/{note}` | profile token | Delete a note (must belong to the active profile) |
+| POST | `/title-reports` | profile token | Submit a problem report (`type: problem`, `title_id`) or a show request (`type: request`, `requested_title`); `platform` is derived server-side from an optional `url` |
 | GET | `/filter-providers` | account or profile token | The active (`use_provider = true`) filter-provider list, ordered |
 | GET | `/admin/filter-providers` | admin ability | Every filter-provider row, active and inactive alike |
 | POST | `/admin/filter-providers` | admin ability | Create a filter-provider row |
-| PATCH | `/admin/filter-providers/{filterProvider}` | admin ability | Update name/order/active flag |
+| PATCH | `/admin/filter-providers/{filterProvider}` | admin ability | Update name/domains/order/active flag |
 | DELETE | `/admin/filter-providers/{filterProvider}` | admin ability | Delete a filter-provider row |
 | GET | `/admin/title-links` | admin ability | List title_links, joined to `titles` for display (`?q=` filters by title name or provider) |
 | GET | `/admin/title-links/search-titles` | admin ability | Search our own catalog by name (`?q=`) — the "add a link" picker's title lookup |
 | POST | `/admin/title-links` | admin ability | Create (or update, if the `tmdb_id`+`type`+`provider` triple already exists) a deep link |
 | PATCH | `/admin/title-links/{titleLink}` | admin ability | Update a link's provider name and/or URL |
 | DELETE | `/admin/title-links/{titleLink}` | admin ability | Delete a link |
+| GET | `/admin/title-reports` | admin ability | List problem reports and show requests (`?type=`/`?status=` filter) |
+| PATCH | `/admin/title-reports/{titleReport}` | admin ability | Update a report's status (`open`/`resolved`/`rejected`) |
 
 ### Tracking endpoints: design notes
 
@@ -214,8 +219,9 @@ A validation failure (e.g. duplicate email on register, missing required field) 
 
 An in-app `/admin` section in [`streemtyme-web`](https://github.com/lawthorn101/streemtyme-web) (lazy-loaded — its own JS chunk, never fetched by a non-admin visitor) gives the admin user a UI over the two admin-curated tables above. There's no role system beyond the single `is_admin` boolean — this is a personal project with one admin, not a multi-tenant product:
 
-- **Filter Providers** — reorder, rename, toggle active/inactive, add, or delete `filter_providers` rows.
+- **Filter Providers** — reorder, rename, toggle active/inactive, edit the comma-separated `domains` list used for report platform-detection, add, or delete `filter_providers` rows.
 - **Title Links** — search/filter, add (search our own catalog for the title, pick it, enter provider + URL), edit, or delete `title_links` rows.
+- **Reports** — review user-submitted problem reports and show requests (`title_reports`), filterable by type/status, with the detected platform and submitted URL surfaced for each row. Resolving a show request doesn't auto-create anything — add the title via Title Links' own catalog/TMDB-import flow first, then mark the request resolved here.
 
 It deliberately lives inside the existing Angular app rather than a separate subdomain/vhost: the real security boundary is the API's `admin` Sanctum ability, not which origin served the HTML/JS, so a second subdomain would only add DNS/vhost/SSL/build-splitting overhead for a single-admin internal tool without adding real isolation. See [RUNBOOK.md](RUNBOOK.md#admin-dashboard) for how to grant `is_admin` to an account.
 

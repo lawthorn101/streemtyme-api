@@ -46,6 +46,11 @@ architecture, data model, and API reference, see [README.md](README.md).
   ```
   git config --global --add safe.directory /var/www/public_html/api.streemtyme.com/laravel
   ```
+- Production's `.env` is `APP_ENV=production` / `APP_DEBUG=false` (flipped
+  2026-12-05, confirmed stable) - don't flip `APP_DEBUG` back to `true` on
+  this box, it's live. After any manual `.env` edit on the server, run
+  `php artisan config:clear && php artisan config:cache` - Laravel caches
+  config on first read otherwise, so the edit silently won't take effect.
 
 ## Netflix catalog re-sync
 
@@ -139,6 +144,8 @@ and accepts an optional `?provider=<name>` to filter server-side too -
 though the frontend currently filters client-side off `matched_providers`
 instead, same pattern as the existing status filter.
 
+Each row also has a `domains` column (comma-separated in the admin UI, stored as a JSON array) — the list of hostnames `FilterProvider::matchUrl()` matches a user-submitted URL against to auto-detect its platform for the [Reports](#reports-problem-reports--show-requests) queue below. Edit it directly on the admin dashboard's Filter Providers page (saves on blur); there's no CLI for it since it's low-volume, one-off curation, same reasoning as the admin UI itself. A provider with no domains set just won't auto-detect — admin review always has the raw URL to fall back on.
+
 To (re)populate `filter_providers` from whatever streaming services
 actually show up in our own `watch_providers` data (titles only get
 `watch_providers` synced on-demand when viewed, so this reflects whatever's
@@ -166,6 +173,43 @@ php artisan filter-providers:toggle "<name>" off   # hide it
 php artisan filter-providers:toggle "<name>" on    # show it again
 ```
 
+## Reports: problem reports + show requests
+
+`title_reports` (table + `TitleReport` model) holds two kinds of
+user-submitted feedback under one `type` discriminator, since both are
+"something's off/missing, an admin should look at it" and go through the
+same review queue:
+
+- **`problem`** - "something's wrong with this listing" on an existing
+  title's page. Requires `title_id`; `requested_title` is prohibited.
+- **`request`** - "I like a show that's not in the database yet." Free
+  text only for now (`requested_title`, no live TMDB autocomplete);
+  `title_id` is prohibited.
+
+Both are logged-in only (scoped to the submitting `profile_id`, same
+pattern as Notes/Ratings/Statuses - there's no anonymous submission path),
+and both carry an optional `url` + free-text `description`. If a `url` is
+given, `FilterProvider::matchUrl()` (see [above](#watchlist-filter-by-service))
+derives a `platform` from it server-side at submission time - the client
+never sends or can spoof `platform` directly. A provider with no `domains`
+configured just leaves `platform` null; the admin queue always has the
+raw `url` to fall back on.
+
+Entry points on the frontend: a "Report a problem" toggle-form on each
+title's detail page (for `problem`), and a "Don't see it? Request it"
+form on the search page when a search comes back empty (for `request`).
+
+Review happens on the [admin dashboard](#admin-dashboard)'s Reports page -
+filterable by type/status, each report shows its linked title (for
+problems) or requested title text (for requests), the submitting
+profile, the URL/platform if given, and a status dropdown
+(`open`/`resolved`/`rejected`). **Resolving a show request doesn't
+auto-create anything** - add the title via Title Links' own
+catalog-search/TMDB-import flow first (same as adding any other link),
+then come back and mark the request resolved here. There's no
+auto-link-creation from a resolved request by design, since the request
+is just free text with no guarantee it matches a specific TMDB entry.
+
 ## Admin dashboard
 
 An in-app `/admin` section in streemtyme-web (lazy-loaded, its own JS chunk -
@@ -192,6 +236,8 @@ admin UI manages individual rows, it doesn't do bulk discovery/import:
     right one when more than one title shares a name (e.g. a reboot vs. the
     original). Anything that comes back with more than one plausible match
     is flagged for a manual pick instead of guessing.
+- **Reports** - see the [dedicated section](#reports-problem-reports--show-requests)
+  below.
 
 There's no admin signup flow by design - `is_admin` isn't mass-assignable
 (not in `User`'s fillable list), so the only way to grant it is directly on
